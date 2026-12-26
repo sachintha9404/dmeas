@@ -78,7 +78,7 @@
 }
 
 .register-mode-badge.is-sim {
-  color: #fcd34d;
+  color: var(--warn-text);
   background: rgba(245, 158, 11, 0.12);
   border-color: rgba(245, 158, 11, 0.32);
 }
@@ -106,19 +106,19 @@
 }
 
 .reg-banner.error {
-  color: #fecdd3;
+  color: var(--bad-text);
   background: rgba(244, 63, 94, 0.14);
   border-color: rgba(244, 63, 94, 0.38);
 }
 
 .reg-banner.success {
-  color: #a7f3d0;
+  color: var(--ok-text);
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.38);
 }
 
 .reg-banner.info {
-  color: #bae6fd;
+  color: var(--info-text);
   background: rgba(56, 189, 248, 0.12);
   border-color: rgba(56, 189, 248, 0.32);
 }
@@ -176,7 +176,7 @@
 .field-error {
   min-height: 14px;
   font-size: 11.5px;
-  color: #fda4af;
+  color: var(--bad-text);
 }
 
 #register-modal .form-input.is-invalid,

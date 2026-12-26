@@ -47,7 +47,7 @@
       zoomControl: false,
     });
     L.control.zoom({ position: "topright" }).addTo(leafletMap);
-    switchLayer("dark");
+    switchLayer("osm");
     markerGroup = L.layerGroup().addTo(leafletMap);
 
     leafletMap.on("click", (evt) => {
@@ -105,7 +105,7 @@
       .bindPopup(`
       <div class="popup-card">
         <div class="popup-title">${Number(radiusKm)} km Alert Zone</div>
-        <div class="popup-meta">${safeStr(zoneTitle)}<br/><span style="font-family:var(--type-code);font-size:10.5px;color:#2dd4bf;">${nLat.toFixed(4)}, ${nLng.toFixed(4)}</span></div>
+        <div class="popup-meta">${safeStr(zoneTitle)}<br/><span style="font-family:var(--type-code);font-size:10.5px;color:var(--accent-cyan);">${nLat.toFixed(4)}, ${nLng.toFixed(4)}</span></div>
       </div>
     `);
 
@@ -142,7 +142,7 @@
     }).addTo(leafletMap).bindPopup(`
       <div class="popup-card">
         <div class="popup-title">Picked Coordinates</div>
-        <div class="popup-meta" style="font-family:var(--type-code);color:#2dd4bf;">${selectedCoords.lat.toFixed(6)}, ${selectedCoords.lng.toFixed(6)}</div>
+        <div class="popup-meta" style="font-family:var(--type-code);color:var(--accent-cyan);">${selectedCoords.lat.toFixed(6)}, ${selectedCoords.lng.toFixed(6)}</div>
         <div class="popup-actions"><button class="btn btn-cyan btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openReportAtPicked()">Report Incident Here</button></div>
       </div>
     `);
@@ -189,7 +189,7 @@
           `
         <div class="popup-card">
           <div class="popup-title">#${idNum} ${safeStr(row.title)}</div>
-          <div class="popup-meta"><strong>${safeStr(row.category)}</strong> · <span style="color:#fda4af;">${level}</span><br/>${safeStr(row.location_name)}<br/>Status: <span style="font-family:var(--type-code);color:#6ee7b7;">${safeStr(row.status)}</span></div>
+          <div class="popup-meta"><strong>${safeStr(row.category)}</strong> · <span style="color:var(--bad-text);">${level}</span><br/>${safeStr(row.location_name)}<br/>Status: <span style="font-family:var(--type-code);color:var(--ok-text);">${safeStr(row.status)}</span></div>
           <div class="popup-actions">
             <button class="btn btn-primary btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openForIncident('dispatch', ${idNum})">Dispatch</button>
             <button class="btn btn-ghost btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openForIncident('chat', ${idNum})">Chat</button>

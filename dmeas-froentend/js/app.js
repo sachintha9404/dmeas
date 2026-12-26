@@ -64,7 +64,7 @@
     if (modePill && modeText) {
       modePill.className = `pill ${cfg.simulatorEnabled ? "pill-demo" : "pill-live"}`;
       modeText.textContent = cfg.simulatorEnabled
-        ? "Demo Simulator"
+        ? "Practice mode"
         : "Live Backend API";
     }
 
@@ -73,7 +73,7 @@
     if (authPill && authText) {
       authPill.className = `pill ${signedIn ? "pill-live" : "pill-guest"}`;
       authText.textContent = signedIn
-        ? "Authenticated (JWT Active)"
+        ? "Signed in"
         : "Not Authenticated";
     }
 
