@@ -1,0 +1,1856 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+
+    <title>DMEAS - Disaster Management & Early Alert Command Console</title>
+
+    <!------ Fonts ------>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!------ Leaflet GIS CSS ------>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+
+    <!------ DMEAS Styles ------>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <link rel="stylesheet" href="css/register.css" />
+    <link rel="stylesheet" href="css/alerts.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
+  </head>
+  <body>
+    <!-- ======================================================================
+       LEFT TACTICAL ICON RAIL
+       ====================================================================== -->
+    <aside class="icon-rail" aria-label="Primary Command Navigation">
+      <div class="rail-brand" id="rail-home" title="DMEAS Command Center">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="10" opacity="0.35"></circle>
+          <circle cx="12" cy="12" r="6" opacity="0.65"></circle>
+          <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path>
+        </svg>
+      </div>
+
+      <nav class="rail-nav">
+        <button
+          class="rail-btn active"
+          data-nav="map-section"
+          data-tooltip="Command Map & KPIs"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M2 12h20"></path>
+            <path
+              d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
+            ></path>
+          </svg>
+        </button>
+
+        <button
+          class="rail-btn"
+          data-nav="weather-section"
+          data-tooltip="Weather & Early-Warning"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+            ></path>
+            <path d="M13 12l-2 4h3l-2 4"></path>
+          </svg>
+        </button>
+
+        <div class="rail-divider"></div>
+
+        <button
+          class="rail-btn"
+          data-drawer="report"
+          data-tooltip="Report New Incident"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 9v4"></path>
+            <path d="M12 17h.01"></path>
+            <path
+              d="m10.29 3.86-8.48 14.7A2 2 0 0 0 3.53 21h16.94a2 2 0 0 0 1.72-2.94l-8.48-14.7a2 2 0 0 0-3.42 0Z"
+            ></path>
+          </svg>
+        </button>
+
+        <button
+          class="rail-btn"
+          data-drawer="dispatch"
+          data-tooltip="Agency Dispatch & Status"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </button>
+
+        <button
+          class="rail-btn"
+          data-drawer="chat"
+          data-tooltip="Inter-Agency Chat"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+            ></path>
+          </svg>
+          <span class="rail-badge" id="chat-rail-dot"></span>
+        </button>
+      </nav>
+
+      <div class="rail-bottom">
+        <button
+          class="rail-btn"
+          id="rail-api-btn"
+          data-tooltip="API & Backend Settings"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            ></path>
+          </svg>
+        </button>
+
+        <button
+          class="rail-btn"
+          id="rail-auth-btn"
+          data-tooltip="Officer Account / Auth"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+       MAIN SHELL
+       ====================================================================== -->
+    <div class="app-shell">
+      <!-------------------------------------------------------------------------- TOP COMMAND BAR -------------------------------------------------------------------------->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-title-group">
+            <div class="brand-title">DMEAS Command Console</div>
+            <div class="brand-sub">
+              <span>Disaster Management</span>
+              <span class="sep">/</span>
+              <span>Early Alert Operations</span>
+              <span class="sep">/</span>
+              <span
+                id="live-clock"
+                style="font-family: var(--font-mono); color: var(--accent-cyan)"
+                >--:--:--</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <div class="global-search">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input
+              type="text"
+              id="global-search-input"
+              placeholder="Search incidents, river basins, or Sri Lanka districts..."
+            />
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button
+            class="pill pill-demo"
+            id="mode-pill"
+            title="Switch between Demo Mode and Live Backend API"
+          >
+            <span class="pulse-dot"></span>
+            <span id="mode-pill-text">Demo Simulator</span>
+          </button>
+
+          <button
+            class="pill pill-live"
+            id="auth-status-pill"
+            title="View JWT Authentication Session"
+          >
+            <span class="pulse-dot"></span>
+            <span id="auth-status-text">Authenticated (JWT Active)</span>
+          </button>
+
+          <button class="user-chip" id="user-profile-btn">
+            <div class="user-avatar" id="user-avatar-initials">KR</div>
+            <div class="user-meta">
+              <span class="user-name" id="user-display-name"
+                >Kavindu Rathnayake</span
+              >
+              <span class="user-role" id="user-display-role">OFFICER</span>
+            </div>
+          </button>
+        </div>
+      </header>
+
+      <!-------------------------------------------------------------------------- WORKSPACE BODY -------------------------------------------------------------------------->
+      <main class="workspace">
+        <!-- ====================================================================
+           SECTION 1: LIVE GIS INCIDENT MAP + INCIDENTS FEED and COMMAND DECK
+           ==================================================================== -->
+        <section class="command-grid" id="map-section">
+          <!-------------------------------------------------------------------------- LEFT: LIVE GIS MAP PANEL -------------------------------------------------------------------------->
+          <div class="glass-card map-panel">
+            <div class="section-header">
+              <div class="section-title">
+                <span class="icon-chip">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <polygon
+                      points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"
+                    ></polygon>
+                    <line x1="9" y1="3" x2="9" y2="18"></line>
+                    <line x1="15" y1="6" x2="15" y2="21"></line>
+                  </svg>
+                </span>
+                <span>Live GIS Incident Map</span>
+                <span
+                  style="
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    color: var(--text-secondary);
+                  "
+                  >· Click anywhere to pick coordinates</span
+                >
+              </div>
+
+              <div class="map-toolbar">
+                <div class="segmented-mini" id="map-style-switcher">
+                  <button class="active" data-layer="dark">Dark SOC</button>
+                  <button data-layer="satellite">Satellite</button>
+                  <button data-layer="osm">Terrain</button>
+                </div>
+                <button
+                  class="btn btn-ghost btn-xs"
+                  id="btn-recenter-map"
+                  title="Recenter Sri Lanka"
+                >
+                  Recenter
+                </button>
+              </div>
+            </div>
+
+            <div class="map-viewport">
+              <div id="gis-map"></div>
+
+              <!-------------------------------------------------------------------------- Floating Top-Left: Live KPIs and Telemetry Sparkline -------------------------------------------------------------------------->
+              <div class="map-overlay-tl">
+                <div class="kpi-overlay-head">
+                  <span class="kpi-overlay-label">Live Command KPIs</span>
+                  <div class="kpi-overlay-actions">
+                    <button
+                      class="icon-mini-btn"
+                      id="btn-refresh-kpis"
+                      title="Refresh Dashboard KPIs"
+                    >
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                      >
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                        <polyline points="21 3 21 9 15 9"></polyline>
+                      </svg>
+                    </button>
+                    <button
+                      class="icon-mini-btn"
+                      id="btn-clear-kpis"
+                      title="Clear KPI Display"
+                    >
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                      >
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="kpi-triple">
+                  <div class="kpi-stat">
+                    <div class="kpi-val" id="kpi-total">3</div>
+                    <div class="kpi-lbl">Total</div>
+                  </div>
+                  <div class="kpi-stat">
+                    <div class="kpi-val cyan" id="kpi-active">3</div>
+                    <div class="kpi-lbl">Active</div>
+                  </div>
+                  <div class="kpi-stat">
+                    <div class="kpi-val red" id="kpi-critical">0</div>
+                    <div class="kpi-lbl">Critical</div>
+                  </div>
+                </div>
+
+                <div class="kpi-sparkline-row">
+                  <div class="kpi-sparkline-meta">
+                    Units Dispatched: <strong id="kpi-dispatched">2</strong>
+                  </div>
+                  <svg width="86" height="22" viewBox="0 0 86 22" fill="none">
+                    <path
+                      d="M2 17 C 14 14, 20 8, 30 11 C 42 15, 50 4, 62 7 C 72 9, 78 3, 84 5"
+                      stroke="#2dd4bf"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    ></path>
+                    <circle cx="84" cy="5" r="2.6" fill="#2dd4bf"></circle>
+                  </svg>
+                </div>
+              </div>
+
+              <!-------------------------------------------------------------------------- Floating Bottom-Left: Severity Distribution and Readiness Gauge -------------------------------------------------------------------------->
+              <div class="map-overlay-bl">
+                <div>
+                  <div
+                    style="
+                      font-size: 10px;
+                      text-transform: uppercase;
+                      letter-spacing: 0.08em;
+                      color: var(--text-secondary);
+                      margin-bottom: 6px;
+                      font-weight: 700;
+                    "
+                  >
+                    Severity Mix
+                  </div>
+                  <div class="severity-bars" id="severity-bars">
+                    <div class="sev-bar-col">
+                      <div class="sev-bar-track">
+                        <div
+                          class="sev-bar-fill"
+                          id="bar-crit"
+                          style="height: 12%; background: #f43f5e"
+                        ></div>
+                      </div>
+                      <span class="sev-bar-lbl">CRIT</span>
+                    </div>
+                    <div class="sev-bar-col">
+                      <div class="sev-bar-track">
+                        <div
+                          class="sev-bar-fill"
+                          id="bar-high"
+                          style="height: 85%; background: #fb923c"
+                        ></div>
+                      </div>
+                      <span class="sev-bar-lbl">HIGH</span>
+                    </div>
+                    <div class="sev-bar-col">
+                      <div class="sev-bar-track">
+                        <div
+                          class="sev-bar-fill"
+                          id="bar-med"
+                          style="height: 20%; background: #eab308"
+                        ></div>
+                      </div>
+                      <span class="sev-bar-lbl">MED</span>
+                    </div>
+                    <div class="sev-bar-col">
+                      <div class="sev-bar-track">
+                        <div
+                          class="sev-bar-fill"
+                          id="bar-low"
+                          style="height: 12%; background: #2dd4bf"
+                        ></div>
+                      </div>
+                      <span class="sev-bar-lbl">LOW</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="radial-gauge" title="Agency Response Readiness">
+                  <svg width="52" height="52" viewBox="0 0 52 52">
+                    <circle
+                      cx="26"
+                      cy="26"
+                      r="21"
+                      stroke="rgba(255,255,255,0.1)"
+                      stroke-width="4"
+                      fill="none"
+                    ></circle>
+                    <circle
+                      id="readiness-arc"
+                      cx="26"
+                      cy="26"
+                      r="21"
+                      stroke="#2dd4bf"
+                      stroke-width="4"
+                      fill="none"
+                      stroke-linecap="round"
+                      stroke-dasharray="132"
+                      stroke-dashoffset="22"
+                    ></circle>
+                  </svg>
+                  <div class="radial-gauge-text">
+                    <div class="radial-gauge-pct" id="readiness-pct">84%</div>
+                    <div class="radial-gauge-sub">READY</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-------------------------------------------------------------------------- Floating Bottom-Right: Monitoring Zone and Picked Location Pill -------------------------------------------------------------------------->
+              <div class="map-overlay-br">
+                <div class="coord-pill hidden" id="picked-coord-pill">
+                  <span class="coord-mono" id="picked-coord-text"
+                    >7.0840, 80.0098</span
+                  >
+                  <button class="btn btn-cyan btn-xs" id="btn-report-at-picked">
+                    Report Here
+                  </button>
+                  <button
+                    class="icon-mini-btn"
+                    id="btn-clear-picked-map"
+                    title="Clear Picked Location"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div class="zone-badge">
+                  <span
+                    style="
+                      width: 8px;
+                      height: 8px;
+                      border-radius: 50%;
+                      background: #f43f5e;
+                      box-shadow: 0 0 8px #f43f5e;
+                    "
+                  ></span>
+                  <span
+                    >15 km Alert Zone:
+                    <strong id="map-zone-label"
+                      >Gampaha, Sri Lanka</strong
+                    ></span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-------------------------------------------------------------------------- RIGHT: QUICK COMMAND DRAWER LAUNCHER + LIVE INCIDENTS FEED -------------------------------------------------------------------------->
+          <div class="glass-card feed-panel">
+            <div class="section-header">
+              <div class="section-title">
+                <span
+                  class="icon-chip"
+                  style="
+                    background: rgba(244, 63, 94, 0.14);
+                    color: #fda4af;
+                    border-color: rgba(244, 63, 94, 0.3);
+                  "
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="M12 9v4M12 17h.01"></path>
+                    <circle cx="12" cy="12" r="10"></circle>
+                  </svg>
+                </span>
+                <span>Live Incidents Feed</span>
+              </div>
+              <div style="display: flex; gap: 6px">
+                <button class="btn btn-cyan btn-xs" id="btn-reload-feed">
+                  Reload Feeds
+                </button>
+                <button class="btn btn-ghost btn-xs" id="btn-clear-feed">
+                  Clear View
+                </button>
+              </div>
+            </div>
+
+            <!-------------------------------------------------------------------------- One-Click Drawer Action Deck -------------------------------------------------------------------------->
+            <div class="quick-command-dock">
+              <button class="dock-tab-btn" data-drawer="report">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="8" x2="12" y2="16"></line>
+                  <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+                <span>Report Incident</span>
+              </button>
+              <button class="dock-tab-btn accent-amber" data-drawer="dispatch">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                <span>Agency Dispatch</span>
+              </button>
+              <button class="dock-tab-btn accent-blue" data-drawer="chat">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                  ></path>
+                </svg>
+                <span>Agency Chat</span>
+              </button>
+            </div>
+
+            <!-- Feed Filters -->
+            <div class="feed-controls">
+              <div class="filter-pills" id="feed-filter-pills">
+                <button class="filter-pill active" data-filter="ALL">
+                  All
+                </button>
+                <button class="filter-pill" data-filter="HIGH_CRIT">
+                  Critical / High
+                </button>
+                <button class="filter-pill" data-filter="AUTO">
+                  Auto Warnings
+                </button>
+                <button class="filter-pill" data-filter="ACTIVE">Active</button>
+              </div>
+              <span
+                style="
+                  font-family: var(--font-mono);
+                  font-size: 11px;
+                  color: var(--text-muted);
+                "
+                id="feed-count-label"
+                >3 incidents</span
+              >
+            </div>
+
+            <!------ Incident Cards List ------>
+            <div class="feed-list" id="incident-feed-list"></div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+           SECTION 2: CINEMATIC ATMOSPHERIC WEATHER & EARLY-WARNING HERO
+           ==================================================================== -->
+        <section class="weather-hero" id="weather-section">
+          <div
+            class="weather-backdrop"
+            id="weather-backdrop"
+            style="background-image: url(&quot;assets/weather-storm.jpg&quot;)"
+          ></div>
+
+          <div class="weather-content">
+            <!-------------------------------------------------------------------------- Weather Controls Row -------------------------------------------------------------------------->
+            <div class="weather-topbar">
+              <div class="weather-search-group">
+                <div class="weather-input-box">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.65)"
+                    stroke-width="2"
+                  >
+                    <path
+                      d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"
+                    ></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                  <input
+                    type="text"
+                    id="weather-location-input"
+                    value="Gampaha"
+                    placeholder="Enter district or city..."
+                  />
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-check-weather">
+                  Check Live Weather
+                </button>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-weather">
+                  Clear
+                </button>
+              </div>
+
+              <div class="city-chips" id="weather-city-chips">
+                <button class="city-chip active" data-city="Gampaha">
+                  Gampaha
+                </button>
+                <button class="city-chip" data-city="Colombo">Colombo</button>
+                <button class="city-chip" data-city="Kalutara">Kalutara</button>
+                <button class="city-chip" data-city="Kandy">Kandy</button>
+                <button class="city-chip" data-city="Ratnapura">
+                  Ratnapura
+                </button>
+                <button class="city-chip" data-city="Galle">Galle</button>
+              </div>
+            </div>
+
+            <!-------------------------------------------------------------------------- 3-Column Atmospheric Hero -------------------------------------------------------------------------->
+            <div class="weather-main-grid">
+              <!------ Left Glass Card: Early-Warning Engine & 15km Public Alerts ------>
+              <div class="ew-glass-card">
+                <div class="ew-header">
+                  <span class="ew-label">Early-Warning Engine</span>
+                  <span
+                    style="
+                      font-family: var(--font-mono);
+                      font-size: 11px;
+                      color: var(--accent-cyan);
+                    "
+                    >LIVE</span
+                  >
+                </div>
+
+                <!------ Risk Curve Mini Panel (Concept 6 inspired) ------>
+                <div class="risk-curve-box">
+                  <div class="risk-curve-top">
+                    <span class="risk-pct" id="ew-risk-pct"
+                      >↑ 64% Hazard Index</span
+                    >
+                    <span class="risk-pill risk-ELEVATED" id="ew-risk-pill"
+                      >ELEVATED</span
+                    >
+                  </div>
+                  <svg
+                    width="100%"
+                    height="58"
+                    viewBox="0 0 220 58"
+                    fill="none"
+                    id="ew-risk-svg"
+                  >
+                    <defs>
+                      <linearGradient id="riskGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stop-color="#38bdf8"></stop>
+                        <stop offset="55%" stop-color="#f59e0b"></stop>
+                        <stop offset="100%" stop-color="#f43f5e"></stop>
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M 6 48 C 55 46, 118 42, 162 24 C 185 15, 200 9, 212 6"
+                      stroke="url(#riskGrad)"
+                      stroke-width="3"
+                      stroke-linecap="round"
+                    ></path>
+                    <line
+                      id="risk-guide"
+                      x1="140"
+                      y1="0"
+                      x2="140"
+                      y2="54"
+                      stroke="rgba(255,255,255,0.22)"
+                      stroke-dasharray="3 3"
+                    ></line>
+                    <circle
+                      id="risk-dot"
+                      cx="140"
+                      cy="31"
+                      r="5"
+                      fill="#fff"
+                      stroke="#f59e0b"
+                      stroke-width="2.5"
+                    ></circle>
+                  </svg>
+                </div>
+
+                <div class="ew-btn-stack">
+                  <button class="btn btn-amber" id="btn-run-ew-scan">
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <polygon
+                        points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"
+                      ></polygon>
+                    </svg>
+                    <span>Run Automated Early-Warning Scan</span>
+                  </button>
+
+                  <div class="ew-btn-row">
+                    <button
+                      class="btn btn-emerald btn-sm"
+                      id="btn-check-nearby"
+                    >
+                      Check Nearby Public Alerts (15km)
+                    </button>
+                    <button class="btn btn-ghost btn-sm" id="btn-clear-nearby">
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div class="nearby-alert-box" id="nearby-alerts-output">
+                  Click <strong>Check Nearby Public Alerts (15km)</strong> to
+                  scan active hazards around
+                  <strong id="nearby-target-name">Gampaha, Sri Lanka</strong>.
+                </div>
+              </div>
+
+              <!------ Center: Atmospheric Hero Readout + 6-Hour Glowing Spline Forecast ------>
+              <div class="weather-center">
+                <div>
+                  <div class="weather-badge-pill">
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                    >
+                      <path
+                        d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"
+                      ></path>
+                      <circle cx="12" cy="10" r="3"></circle>
+                    </svg>
+                    <span id="weather-location-title">Gampaha, Sri Lanka</span>
+                  </div>
+
+                  <div class="weather-hero-top">
+                    <h1 class="weather-headline" id="weather-headline">
+                      Monsoon Showers &amp; River Rise
+                    </h1>
+                    <div class="weather-temp-block">
+                      <div class="weather-temp-big" id="weather-temp-big">
+                        24.3°C
+                      </div>
+                      <div class="weather-hl-pills">
+                        <span class="hl-pill" id="weather-high">H 29.1°</span>
+                        <span class="hl-pill" id="weather-low">L 23.4°</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p class="weather-desc" id="weather-desc">
+                    Persistent southwest monsoon rain band over the Kelani River
+                    Basin. Surface runoff elevating low-lying flood plains
+                    around Peliyagoda and Gampaha.
+                  </p>
+                </div>
+
+                <!-- Next 6-Hour Forecast & Hazard Outlook -->
+                <div class="forecast-section">
+                  <div class="forecast-label-row">
+                    <span class="forecast-title"
+                      >Next 6-Hour Forecast &amp; Hazard Outlook</span
+                    >
+                    <span
+                      class="forecast-summary-line"
+                      id="weather-summary-line"
+                      >Rainy · 24.3°C · Wind 1.8 km/h</span
+                    >
+                  </div>
+
+                  <div class="spline-wrap" id="weather-spline-wrap"></div>
+
+                  <div class="hourly-grid" id="weather-hourly-grid"></div>
+                </div>
+              </div>
+
+              <!------ Right: Atmospheric Telemetry and District Monitoring Stack ------>
+              <div class="weather-right-col">
+                <div class="telemetry-card">
+                  <div class="ew-label">Atmospheric Details</div>
+                  <div class="telemetry-grid">
+                    <div class="tele-item">
+                      <div class="tele-lbl">Humidity</div>
+                      <div class="tele-val" id="tele-humidity">88%</div>
+                    </div>
+                    <div class="tele-item">
+                      <div class="tele-lbl">Wind</div>
+                      <div class="tele-val" id="tele-wind">1.8 km/h</div>
+                    </div>
+                    <div class="tele-item">
+                      <div class="tele-lbl">Pressure</div>
+                      <div class="tele-val" id="tele-pressure">1007.4 mb</div>
+                    </div>
+                    <div class="tele-item">
+                      <div class="tele-lbl">Visibility</div>
+                      <div class="tele-val" id="tele-visibility">6.2 km</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="station-stack" id="weather-station-stack"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ======================================================================
+       SLIDE-OVER COMMAND DRAWER (Report Incident | Agency Dispatch | Chat)
+       ====================================================================== -->
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <aside
+      class="command-drawer"
+      id="command-drawer"
+      aria-label="Operations Command Drawer"
+    >
+      <div class="drawer-head">
+        <div>
+          <div class="drawer-title" id="drawer-heading">
+            Operations Command Drawer
+          </div>
+          <div
+            style="font-size: 11.5px; color: var(--text-secondary)"
+            id="drawer-subheading"
+          >
+            Submit reports, dispatch response units &amp; coordinate agencies
+          </div>
+        </div>
+        <button
+          class="drawer-close"
+          id="btn-close-drawer"
+          aria-label="Close drawer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="drawer-tabs">
+        <button class="drawer-tab active" data-tab="report">
+          Report Incident
+        </button>
+        <button class="drawer-tab" data-tab="dispatch">
+          Dispatch &amp; Status
+        </button>
+        <button class="drawer-tab" data-tab="chat">Inter-Agency Chat</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-------------------------------------------------------------------------- TAB 1: REPORT NEW INCIDENT (WITH MEDIA) -------------------------------------------------------------------------->
+        <form class="drawer-pane active" id="pane-report">
+          <div class="form-group">
+            <label class="form-label" for="rep-title">Incident Title</label>
+            <input
+              class="form-input"
+              id="rep-title"
+              type="text"
+              placeholder="e.g., Kandy Landslide or Kelani River Overflow"
+              required
+            />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="rep-type">Disaster Type</label>
+              <select class="form-select" id="rep-type"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rep-severity"
+                >Severity Level</label
+              >
+              <select class="form-select" id="rep-severity"></select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="rep-location">Location Name</label>
+            <input
+              class="form-input"
+              id="rep-location"
+              type="text"
+              placeholder="e.g., Peradeniya, Kandy"
+              required
+            />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="rep-lat">Latitude</label>
+              <input
+                class="form-input"
+                id="rep-lat"
+                type="text"
+                placeholder="Click map or type"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="rep-lng">Longitude</label>
+              <input
+                class="form-input"
+                id="rep-lng"
+                type="text"
+                placeholder="Click map or type"
+              />
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-pick-from-map"
+              style="flex: 1"
+            >
+              Pick Coordinates on Map
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              id="btn-clear-picked-form"
+            >
+              ✕ Clear Picked Location
+            </button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="rep-desc">Description</label>
+            <textarea
+              class="form-textarea"
+              id="rep-desc"
+              placeholder="Describe affected roads, water depth, trapped civilians, or immediate needs..."
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label"
+              >Upload Evidence (Image / Video - Optional)</label
+            >
+            <label class="upload-zone" id="upload-zone">
+              <input type="file" id="rep-media" accept="image/*,video/*" />
+              <div
+                style="
+                  font-size: 13px;
+                  font-weight: 600;
+                  color: var(--text-primary);
+                "
+              >
+                Click to choose evidence image or video
+              </div>
+              <div
+                style="
+                  font-size: 11.5px;
+                  color: var(--text-muted);
+                  margin-top: 3px;
+                "
+                id="upload-file-name"
+              >
+                No file chosen · PNG, JPG, MP4 supported
+              </div>
+              <div class="upload-preview" id="upload-preview"></div>
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              id="btn-submit-report"
+            >
+              Submit Report
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-clear-report">
+              Clear Form
+            </button>
+          </div>
+        </form>
+
+        <!-------------------------------------------------------------------------- TAB 2: AGENCY DISPATCH and STATUS CONTROL -------------------------------------------------------------------------->
+        <div class="drawer-pane" id="pane-dispatch">
+          <div class="form-group">
+            <label class="form-label" for="disp-disaster-id">
+              <span>Target Disaster ID</span>
+              <span
+                style="font-family: var(--font-mono); color: var(--accent-cyan)"
+                id="disp-selected-title"
+              ></span>
+            </label>
+            <div style="display: flex; gap: 8px">
+              <input
+                class="form-input"
+                id="disp-disaster-id"
+                type="number"
+                min="1"
+                value="1"
+                style="max-width: 110px; font-family: var(--font-mono)"
+              />
+              <select
+                class="form-select"
+                id="disp-incident-picker"
+                style="flex: 1"
+              ></select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="disp-agency"
+              >Assign Response Agency</label
+            >
+            <select class="form-select" id="disp-agency"></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="disp-instructions"
+              >Dispatch Instructions</label
+            >
+            <textarea
+              class="form-textarea"
+              id="disp-instructions"
+              placeholder="e.g., Send 2 rescue boats via New Kelani Bridge ramp"
+            ></textarea>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="btn-dispatch-agency"
+          >
+            Dispatch Agency Unit
+          </button>
+
+          <div class="drawer-divider"></div>
+
+          <div class="form-group">
+            <label class="form-label" for="disp-status"
+              >Update Incident Lifecycle Status (Audit Logged)</label
+            >
+            <select class="form-select" id="disp-status"></select>
+          </div>
+
+          <button type="button" class="btn btn-emerald" id="btn-update-status">
+            Update Status
+          </button>
+
+          <div class="drawer-divider"></div>
+
+          <!-- BROADCAST EMERGENCY ALERT (IN_APP / SMS / EMAIL / ALL) -->
+          <div class="alert-broadcast-box" id="broadcast-alert-panel">
+            <div class="alert-box-head">
+              <div>
+                <div class="alert-box-title">Broadcast Emergency Alert</div>
+                <div class="alert-box-sub">
+                  Uses the Target Disaster ID selected above
+                </div>
+              </div>
+              <span class="alert-mode-badge" id="alert-mode-badge">
+                <span class="alert-mode-dot"></span>
+                <span id="alert-mode-text">Live API</span>
+              </span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="alert-message"
+                >Alert Message</label
+              >
+              <textarea
+                class="form-textarea"
+                id="alert-message"
+                placeholder="e.g., Flood warning issued near Kelani River."
+              ></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="alert-safety"
+                >Safety Instructions (Optional)</label
+              >
+              <input
+                class="form-input"
+                id="alert-safety"
+                type="text"
+                placeholder="e.g., Move to higher ground immediately."
+              />
+            </div>
+
+            <div class="alert-row-2">
+              <div class="form-group">
+                <label class="form-label" for="alert-radius">Radius (km)</label>
+                <input
+                  class="form-input"
+                  id="alert-radius"
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value="15"
+                  style="font-family: var(--font-mono)"
+                />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="alert-channel">Channel</label>
+                <select class="form-select" id="alert-channel">
+                  <option value="ALL" selected>
+                    ALL (In-App + SMS + Email)
+                  </option>
+                  <option value="IN_APP">IN_APP only</option>
+                  <option value="SMS">SMS only</option>
+                  <option value="EMAIL">EMAIL only</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="alert-actions-row">
+              <button
+                type="button"
+                class="btn btn-danger"
+                id="btn-broadcast-alert"
+              >
+                Broadcast Alert
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-clear-alert">
+                Clear
+              </button>
+            </div>
+
+            <div
+              class="alert-banner hidden"
+              id="alert-status-banner"
+              role="status"
+              aria-live="polite"
+            ></div>
+
+            <details class="alert-test-details">
+              <summary>Single Test Notification (SMS / Email)</summary>
+              <div class="alert-test-body">
+                <div class="form-group">
+                  <label class="form-label" for="test-notify-channel"
+                    >Test Channel</label
+                  >
+                  <select class="form-select" id="test-notify-channel">
+                    <option value="ALL" selected>ALL (SMS + Email)</option>
+                    <option value="SMS">SMS only</option>
+                    <option value="EMAIL">EMAIL only</option>
+                  </select>
+                </div>
+
+                <div class="alert-row-2">
+                  <div class="form-group">
+                    <label class="form-label" for="test-notify-phone"
+                      >Phone Number</label
+                    >
+                    <input
+                      class="form-input"
+                      id="test-notify-phone"
+                      type="tel"
+                      placeholder="0771234567"
+                    />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="test-notify-email"
+                      >Email Address</label
+                    >
+                    <input
+                      class="form-input"
+                      id="test-notify-email"
+                      type="email"
+                      placeholder="you@gmail.com"
+                    />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="test-notify-message"
+                    >Custom Message (Optional)</label
+                  >
+                  <input
+                    class="form-input"
+                    id="test-notify-message"
+                    type="text"
+                    placeholder="Test alert from DMEAS command console."
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  class="btn btn-cyan btn-sm"
+                  id="btn-send-test-notify"
+                >
+                  Send Test Notification
+                </button>
+
+                <div
+                  class="alert-banner hidden"
+                  id="test-notify-banner"
+                  role="status"
+                  aria-live="polite"
+                ></div>
+              </div>
+            </details>
+          </div>
+
+          <div class="drawer-divider"></div>
+
+          <div>
+            <div class="form-label" style="margin-bottom: 8px">
+              Dispatch &amp; Audit History
+            </div>
+            <div class="mini-log-list" id="dispatch-history-list"></div>
+          </div>
+        </div>
+
+        <!-------------------------------------------------------------------------- TAB 3: INTER-AGENCY COORDINATION CHAT -------------------------------------------------------------------------->
+        <div class="drawer-pane" id="pane-chat">
+          <div class="chat-shell">
+            <div class="form-group">
+              <label class="form-label" for="chat-disaster-id"
+                >Target Disaster Channel</label
+              >
+              <div style="display: flex; gap: 8px">
+                <input
+                  class="form-input"
+                  id="chat-disaster-id"
+                  type="number"
+                  min="1"
+                  value="1"
+                  style="max-width: 96px; font-family: var(--font-mono)"
+                />
+                <select
+                  class="form-select"
+                  id="chat-incident-picker"
+                  style="flex: 1"
+                ></select>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  id="btn-load-chat"
+                >
+                  Load Chat
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  id="btn-clear-chat"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages-list"></div>
+
+            <form id="chat-form" style="display: flex; gap: 8px">
+              <input
+                class="form-input"
+                id="chat-message-input"
+                type="text"
+                placeholder="Write coordination message..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-cyan" id="btn-send-chat">
+                Send
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+       AUTH and BACKEND API CONFIGURATION MODAL
+       ====================================================================== -->
+    <div
+      class="modal-overlay"
+      id="settings-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Account and Backend Connection"
+    >
+      <div class="modal-card">
+        <div
+          style="
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          "
+        >
+          <div>
+            <div class="drawer-title">Account &amp; Backend Connection</div>
+            <div style="font-size: 12px; color: var(--text-secondary)">
+              Manage Officer JWT Authentication &amp; REST API endpoints
+            </div>
+          </div>
+          <button class="drawer-close" id="btn-close-settings">✕</button>
+        </div>
+
+        <div class="modal-tabs">
+          <button class="modal-tab active" data-modal-tab="auth">
+            User Authentication (JWT)
+          </button>
+          <button class="modal-tab" data-modal-tab="api">
+            Backend API Settings
+          </button>
+        </div>
+
+        <!-- AUTH TAB -->
+        <div id="modal-pane-auth">
+          <div class="jwt-box" id="jwt-active-banner">
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+              "
+            >
+              <strong style="color: #6ee7b7" id="jwt-banner-title"
+                >Authenticated (JWT Active)</strong
+              >
+              <span
+                style="
+                  font-family: var(--font-mono);
+                  font-size: 11px;
+                  color: var(--text-secondary);
+                "
+                id="jwt-banner-email"
+                >kavindu@dmeas.lk</span
+              >
+            </div>
+            <div class="jwt-token-preview" id="jwt-token-preview"></div>
+          </div>
+
+          <form
+            id="auth-form"
+            style="display: flex; flex-direction: column; gap: 12px"
+          >
+            <div class="form-group">
+              <label class="form-label" for="auth-email">Officer Email</label>
+              <input
+                class="form-input"
+                id="auth-email"
+                type="email"
+                value="kavindu@dmeas.lk"
+                autocomplete="username"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="auth-password">Password</label>
+              <div class="password-field">
+                <input
+                  class="form-input"
+                  id="auth-password"
+                  type="password"
+                  placeholder="Enter password"
+                  autocomplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  id="btn-toggle-password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                  title="Show password"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    ></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-top: 6px">
+              <button
+                type="button"
+                class="btn btn-primary"
+                id="btn-auth-login"
+                style="flex: 1"
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                class="btn btn-emerald"
+                id="btn-open-register"
+                style="flex: 1"
+              >
+                Register
+              </button>
+              <button type="button" class="btn btn-danger" id="btn-auth-logout">
+                Logout
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- API SETTINGS TAB -->
+        <div id="modal-pane-api" style="display: none">
+          <div class="toggle-row">
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: #fff">
+                Built-in Demo Simulator Mode
+              </div>
+              <div style="font-size: 11.5px; color: var(--text-secondary)">
+                Turn OFF to send live HTTP requests with Bearer JWT to your
+                backend
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="cfg-demo-mode" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px">
+            <label class="form-label" for="cfg-base-url"
+              >Backend API Base URL</label
+            >
+            <input
+              class="form-input"
+              id="cfg-base-url"
+              type="url"
+              placeholder="http://localhost:8080/api"
+              style="font-family: var(--font-mono)"
+            />
+          </div>
+
+          <div class="form-group" style="margin-bottom: 14px">
+            <label class="form-label" for="cfg-endpoints-json"
+              >Endpoint Routes JSON (editable)</label
+            >
+            <textarea
+              class="form-textarea"
+              id="cfg-endpoints-json"
+              style="
+                min-height: 170px;
+                font-family: var(--font-mono);
+                font-size: 11.5px;
+              "
+            ></textarea>
+          </div>
+
+          <div style="display: flex; gap: 8px">
+            <button
+              type="button"
+              class="btn btn-cyan"
+              id="btn-save-api-cfg"
+              style="flex: 1"
+            >
+              Save &amp; Apply
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-reset-api-cfg">
+              Reset Defaults
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+       USER REGISTRATION MODAL (Standalone View inside index.html)
+       ====================================================================== -->
+    <div
+      class="modal-overlay register-overlay"
+      id="register-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="register-heading"
+    >
+      <div class="register-modal-card">
+        <div class="register-modal-head">
+          <div>
+            <div class="drawer-title" id="register-heading">Create Account</div>
+            <p class="register-subtitle">
+              Register for DMEAS alerts, incident reporting, or agency
+              coordination.
+            </p>
+          </div>
+          <div class="register-head-actions">
+            <span
+              class="register-mode-badge"
+              id="reg-mode-badge"
+              title="Active API Mode"
+            >
+              <span class="reg-mode-dot"></span>
+              <span id="reg-mode-text">Live API</span>
+            </span>
+            <button
+              type="button"
+              class="drawer-close"
+              id="btn-close-register"
+              aria-label="Close registration"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="reg-banner hidden"
+          id="reg-status-banner"
+          role="status"
+          aria-live="polite"
+        ></div>
+
+        <form id="register-form" class="reg-form" novalidate>
+          <!-- Full Name -->
+          <div class="form-group">
+            <label class="form-label" for="reg-full-name">Full Name</label>
+            <input
+              class="form-input"
+              id="reg-full-name"
+              name="full_name"
+              type="text"
+              placeholder="e.g., Kavindu Rathnayake"
+              autocomplete="name"
+              required
+            />
+            <span class="field-error" id="err-full-name"></span>
+          </div>
+
+          <!-- Email + Phone -->
+          <div class="reg-row-2">
+            <div class="form-group">
+              <label class="form-label" for="reg-email">Email Address</label>
+              <input
+                class="form-input"
+                id="reg-email"
+                name="email"
+                type="email"
+                placeholder="e.g., kavindu@dmeas.lk"
+                autocomplete="email"
+                required
+              />
+              <span class="field-error" id="err-email"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-phone">
+                Phone Number <span class="label-optional">(Optional)</span>
+              </label>
+              <input
+                class="form-input"
+                id="reg-phone"
+                name="phone_number"
+                type="tel"
+                placeholder="e.g., 0771234567"
+                autocomplete="tel"
+              />
+              <span class="field-error" id="err-phone"></span>
+            </div>
+          </div>
+
+          <!-- Account Role -->
+          <div class="form-group">
+            <label class="form-label" for="reg-role">Account Role</label>
+            <select class="form-select" id="reg-role" name="role" required>
+              <option value="CIVILIAN">CIVILIAN — Public Reporter</option>
+              <option value="RESPONDER">RESPONDER — Field Rescue Unit</option>
+              <option value="OFFICER" selected>
+                OFFICER — Command Officer
+              </option>
+              <option value="ADMIN">ADMIN — System Administrator</option>
+            </select>
+            <span class="role-hint" id="reg-role-hint"></span>
+          </div>
+
+          <!-- Password + Confirm Password -->
+          <div class="reg-row-2">
+            <div class="form-group">
+              <label class="form-label" for="reg-password">Password</label>
+              <div class="password-field">
+                <input
+                  class="form-input"
+                  id="reg-password"
+                  name="password"
+                  type="password"
+                  placeholder="Min. 6 characters"
+                  autocomplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  id="btn-toggle-reg-password"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                  title="Show password"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    ></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+              <div class="pw-strength-row" aria-hidden="true">
+                <div class="pw-strength-track">
+                  <div class="pw-strength-fill" id="pw-strength-fill"></div>
+                </div>
+                <span class="pw-strength-label" id="pw-strength-label"></span>
+              </div>
+              <span class="field-error" id="err-password"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-confirm-password"
+                >Confirm Password</label
+              >
+              <div class="password-field">
+                <input
+                  class="form-input"
+                  id="reg-confirm-password"
+                  name="confirm_password"
+                  type="password"
+                  placeholder="Re-enter password"
+                  autocomplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  id="btn-toggle-reg-confirm"
+                  aria-label="Show confirm password"
+                  aria-pressed="false"
+                  title="Show confirm password"
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    ></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+              <span class="field-error" id="err-confirm-password"></span>
+            </div>
+          </div>
+
+          <div class="reg-actions">
+            <button
+              type="submit"
+              class="btn btn-primary reg-submit-btn"
+              id="btn-reg-submit"
+            >
+              Create Account
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-reg-clear">
+              Clear
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="btn-reg-back-login"
+            >
+              &larr; Login
+            </button>
+          </div>
+        </form>
+
+        <div class="register-footer">
+          <span>Already have an account?</span>
+          <button
+            type="button"
+            class="register-link-btn"
+            id="btn-reg-signin-link"
+          >
+            Sign in to Command Console
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+       MEDIA EVIDENCE LIGHTBOX MODAL
+       ====================================================================== -->
+    <div
+      class="modal-overlay"
+      id="lightbox-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Incident Evidence Preview"
+    >
+      <div class="lightbox-card">
+        <div id="lightbox-media-slot"></div>
+        <div class="lightbox-footer">
+          <div
+            style="font-size: 13px; font-weight: 600; color: #fff"
+            id="lightbox-caption"
+          >
+            Evidence Preview
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btn-close-lightbox">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST STACK -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+    <!-- Leaflet JS -->
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <!-- DMEAS Modules -->
+    <script src="js/config.js"></script>
+    <script src="js/mock-data.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/weather.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/alerts.js"></script>
+    <script src="js/register.js"></script>
+  </body>
+</html>

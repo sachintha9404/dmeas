@@ -1,0 +1,206 @@
+/* ==========================================================================
+   DMEAS — Broadcast Alert & Notification Panel (frontend/css/alerts.css)
+   ========================================================================== */
+
+#broadcast-alert-panel,
+#broadcast-alert-panel *,
+#broadcast-alert-panel *::before,
+#broadcast-alert-panel *::after {
+  box-sizing: border-box;
+}
+
+.alert-broadcast-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(244, 63, 94, 0.28);
+}
+
+.alert-box-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.alert-box-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.alert-box-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary, #94a3b8);
+  line-height: 1.35;
+}
+
+.alert-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 10px;
+  color: var(--accent-cyan, #2dd4bf);
+  background: rgba(45, 212, 191, 0.1);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.alert-mode-badge.is-sim {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.alert-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.alert-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 10px;
+}
+
+#broadcast-alert-panel .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+#broadcast-alert-panel .form-input,
+#broadcast-alert-panel .form-select,
+#broadcast-alert-panel .form-textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+#broadcast-alert-panel .form-textarea {
+  min-height: 68px;
+}
+
+.alert-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
+.alert-actions-row .btn-primary,
+.alert-actions-row .btn-danger {
+  flex: 1;
+}
+
+#broadcast-alert-panel button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Result Banner */
+.alert-banner {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.alert-banner.hidden {
+  display: none;
+}
+
+.alert-banner.success {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.36);
+}
+
+.alert-banner.error {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+.alert-banner.info {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+.alert-delivery-line {
+  margin-top: 5px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  opacity: 0.92;
+}
+
+.alert-inline-btn {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Collapsible Single Test Section */
+.alert-test-details {
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: rgba(2, 6, 23, 0.42);
+  padding: 10px 12px;
+}
+
+.alert-test-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-cyan, #2dd4bf);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.alert-test-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.alert-test-details summary::after {
+  content: "+";
+  font-family: var(--font-mono, monospace);
+  font-size: 14px;
+}
+
+.alert-test-details[open] summary::after {
+  content: "−";
+}
+
+.alert-test-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 480px) {
+  .alert-row-2 {
+    grid-template-columns: 1fr;
+  }
+}

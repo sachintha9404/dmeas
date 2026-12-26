@@ -1,0 +1,345 @@
+/* ==========================================================================
+   DMEAS — User Registration Modal Styles (frontend/css/register.css)
+   ========================================================================== */
+
+.register-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(2, 6, 17, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.register-overlay.open {
+  display: flex;
+}
+
+.register-overlay *,
+.register-overlay *::before,
+.register-overlay *::after {
+  box-sizing: border-box;
+}
+
+.register-modal-card {
+  width: 100%;
+  max-width: 600px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 26px;
+  border-radius: 18px;
+  background: var(--surface, rgba(13, 20, 36, 0.94));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: var(--text-primary, #f1f5f9);
+}
+
+/* Header */
+.register-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.register-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary, #94a3b8);
+  line-height: 1.4;
+}
+
+.register-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Mode Badge */
+.register-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 10.5px;
+  color: var(--accent-cyan, #2dd4bf);
+  background: rgba(45, 212, 191, 0.1);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  white-space: nowrap;
+}
+
+.register-mode-badge.is-sim {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.reg-mode-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* Inline Status Banner */
+.reg-banner {
+  margin-bottom: 14px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.reg-banner.hidden {
+  display: none;
+}
+
+.reg-banner.error {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+.reg-banner.success {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+.reg-banner.info {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+.reg-inline-action {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Form Layout */
+.reg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reg-row-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+#register-modal .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+#register-modal .form-input,
+#register-modal .form-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.label-optional {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+}
+
+.role-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary, #94a3b8);
+  line-height: 1.35;
+}
+
+.field-error {
+  min-height: 14px;
+  font-size: 11.5px;
+  color: #fda4af;
+}
+
+#register-modal .form-input.is-invalid,
+#register-modal .form-select.is-invalid {
+  border-color: rgba(244, 63, 94, 0.72);
+}
+
+/* Single Transparent Eye Toggle */
+#register-modal .password-field {
+  position: relative;
+  width: 100%;
+}
+
+#register-modal .password-field .form-input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+#register-modal .password-field input[type="password"]::-ms-reveal,
+#register-modal .password-field input[type="password"]::-ms-clear {
+  display: none;
+}
+
+#register-modal .password-toggle-btn {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: rgba(241, 245, 249, 0.5);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+#register-modal .password-toggle-btn:hover {
+  background: transparent;
+  color: #ffffff;
+}
+
+#register-modal .password-toggle-btn:focus-visible {
+  outline: 1.5px solid var(--accent-cyan, #2dd4bf);
+  border-radius: 6px;
+}
+
+#register-modal .password-toggle-btn[aria-pressed="true"] {
+  color: var(--accent-cyan, #2dd4bf);
+}
+
+/* Password Strength Meter */
+.pw-strength-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.pw-strength-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.pw-strength-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  transition:
+    width 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.pw-strength-fill.weak {
+  background: #f43f5e;
+}
+
+.pw-strength-fill.fair {
+  background: #f59e0b;
+}
+
+.pw-strength-fill.strong {
+  background: #10b981;
+}
+
+.pw-strength-label {
+  min-width: 44px;
+  text-align: right;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 10.5px;
+  color: var(--text-muted, #64748b);
+}
+
+/* Actions & Footer */
+.reg-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.reg-submit-btn {
+  flex: 1;
+  min-width: 150px;
+}
+
+.reg-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.register-footer {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.register-link-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-cyan, #2dd4bf);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.register-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* Responsive */
+@media (max-width: 560px) {
+  .register-modal-card {
+    padding: 20px 16px;
+  }
+
+  .register-modal-head {
+    flex-direction: column;
+  }
+
+  .reg-row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .reg-actions {
+    flex-direction: column;
+  }
+}

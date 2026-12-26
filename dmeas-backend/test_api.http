@@ -1,0 +1,59 @@
+### -------------------------------------------------------------------------- 1. Login to get JWT Token --------------------------------------------------------------------------
+# @name loginReq
+POST http://localhost:5000/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "kavindu@dmeas.lk",
+  "password": "Password123"
+}
+
+### ----- Save token automatically from login response ------
+@authToken = {{loginReq.response.body.token}}
+
+### -------------------------------------------------------------------------- 2. Get All Emergency Agencies --------------------------------------------------------------------------
+GET http://localhost:5000/api/dispatches/agencies
+
+### -------------------------------------------------------------------------- 3. Dispatch Agency (DMC) to Disaster #1 --------------------------------------------------------------------------
+POST http://localhost:5000/api/dispatches
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "disaster_id": 1,
+  "agency_id": 3,
+  "team_notes": "DMC boat rescue unit dispatched to Peliyagoda"
+}
+
+### -------------------------------------------------------------------------- 4. Broadcast Geofenced Emergency Alert --------------------------------------------------------------------------
+POST http://localhost:5000/api/alerts
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "disaster_id": 1,
+  "alert_message": "Flood warning near Peliyagoda bridge",
+  "safety_instructions": "Move to higher ground immediately",
+  "radius_km": 10
+}
+
+### -------------------------------------------------------------------------- 5. Check Live Weather for Peliyagoda --------------------------------------------------------------------------
+GET http://localhost:5000/api/weather?lat=6.9614&lon=79.8837
+
+### -------------------------------------------------------------------------- 6. Send Inter-Agency Coordination Message --------------------------------------------------------------------------POST http://localhost:5000/api/messages
+POST http://localhost:5000/api/messages
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "disaster_id": 1,
+  "agency_id": 1,
+  "message_text": "Peliyagoda Police unit has closed the old bridge road; DMC boats can access via New Kelani Bridge ramp."
+}
+
+### -------------------------------------------------------------------------- 7. Get Inter-Agency Chat Thread for Disaster #1 --------------------------------------------------------------------------
+GET http://localhost:5000/api/messages/1
+Authorization: Bearer {{authToken}}
+
+### -------------------------------------------------------------------------- 8. Get Dashboard Analytics Summary --------------------------------------------------------------------------
+GET http://localhost:5000/api/analytics

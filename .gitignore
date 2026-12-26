@@ -1,0 +1,19 @@
+# Dependencies (covers both root DMEAS\node_modules and dmeas-backend\node_modules)
+node_modules/
+**/node_modules/
+
+# Environment secrets (NEVER commit)
+.env
+**/.env
+.env.local
+.env.*.local
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local-only editor & test script
+.vscode/
+dmeas-backend/test-notify.js

@@ -1,0 +1,67 @@
+/* ==========================================================================
+   DMEAS — Design Tokens (Dark Tactical Command Center + Atmospheric Glass)
+   ========================================================================== */
+:root {
+  /* Deep Space / Obsidian Surfaces */
+  --bg-canvas: #050811;
+  --bg-elevated: #0a1020;
+  --bg-surface: rgba(13, 20, 36, 0.72);
+  --bg-surface-strong: rgba(11, 17, 32, 0.90);
+  --bg-surface-hover: rgba(24, 36, 62, 0.78);
+  --bg-glass-light: rgba(255, 255, 255, 0.05);
+  --bg-glass-medium: rgba(255, 255, 255, 0.09);
+
+  /* Borders & Specular Highlights */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --border-glow-cyan: rgba(45, 212, 191, 0.35);
+  --border-glow-amber: rgba(245, 158, 11, 0.42);
+  --border-glow-red: rgba(244, 63, 94, 0.42);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+
+  /* Typography Colors */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-bright: #ffffff;
+
+  /* Tactical Accent Palette */
+  --accent-cyan: #2dd4bf;
+  --accent-cyan-deep: #0891b2;
+  --accent-blue: #3b82f6;
+  --accent-indigo: #6366f1;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-orange: #ea580c;
+  --accent-crimson: #f43f5e;
+  --accent-red: #ef4444;
+
+  /* Glow Shadows */
+  --shadow-card: 0 20px 45px -16px rgba(0, 0, 0, 0.65);
+  --shadow-drawer: -18px 0 50px rgba(0, 0, 0, 0.75);
+  --glow-cyan: 0 0 24px rgba(45, 212, 191, 0.25);
+  --glow-blue: 0 0 24px rgba(59, 130, 246, 0.30);
+  --glow-amber: 0 0 24px rgba(245, 158, 11, 0.32);
+  --glow-red: 0 0 22px rgba(244, 63, 94, 0.30);
+
+  /* Radii */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  /* Fonts */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Layout Dimensions */
+  --rail-width: 72px;
+  --topbar-height: 70px;
+  --drawer-width: 510px;
+
+  /* Transitions */
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
