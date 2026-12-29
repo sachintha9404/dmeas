@@ -4,11 +4,11 @@
 (function (root) {
   "use strict";
 
-  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v1";
+  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v2";
 
   const BASE_SETTINGS = {
     simulatorEnabled: false,
-    serverBaseUrl: "http://localhost:5000/api",
+    serverBaseUrl: "https://dmeas-1.onrender.com",
     routes: {
       signIn: "/auth/login",
       signUp: "/auth/register",
