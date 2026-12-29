@@ -53,7 +53,12 @@
     const authTab = modal.querySelector('[data-modal-tab="auth"]');
     if (authTab) authTab.click();
     modal.classList.add("open");
-    byId("auth-password")?.focus();
+    const emailEl = byId("auth-email");
+    if (emailEl && !emailEl.value.trim()) {
+      emailEl.focus();
+    } else {
+      byId("auth-password")?.focus();
+    }
   }
 
   function setBanner(elId, kind, html) {
@@ -333,10 +338,9 @@
       handleTestNotification,
     );
 
-    // Keep Live API / Demo Simulator badge synced when drawer opens or settings change
     document
       .querySelectorAll(
-        '[data-drawer="dispatch"], [data-tab="dispatch"], #btn-save-api-cfg, #mode-pill',
+        '[data-drawer="dispatch"], [data-tab="dispatch"], #btn-save-api-cfg, #btn-reset-api-cfg, #mode-pill',
       )
       .forEach((el) => {
         el.addEventListener("click", () => setTimeout(renderModeBadge, 50));

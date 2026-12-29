@@ -1,5 +1,7 @@
 /**
- * -------------------------------------------------------------------------- DMEAS — Main Command Console Controller --------------------------------------------------------------------------
+ * --------------------------------------------------------------------------
+ * DMEAS — Main Command Console Controller
+ * --------------------------------------------------------------------------
  */
 (function (root) {
   "use strict";
@@ -8,6 +10,7 @@
   let feedFilter = "ALL";
   let searchTerm = "";
   let activeIncidentId = 1;
+  const copyResetTimers = new WeakMap();
 
   const byId = (id) => document.getElementById(id);
   const cleanText = (val) =>
@@ -15,7 +18,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   const shortClock = (iso) => {
     if (!iso) return "";
     const dt = new Date(iso);
@@ -37,6 +41,42 @@
       node.style.transition = "all 0.25s ease";
       setTimeout(() => node.remove(), 260);
     }, 3600);
+  }
+
+  async function copyHotlineText(value) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        // Fall through to execCommand fallback below
+      }
+    }
+
+    const tmp = document.createElement("textarea");
+    tmp.value = value;
+    tmp.setAttribute("readonly", "");
+    tmp.style.position = "fixed";
+    tmp.style.top = "0";
+    tmp.style.left = "0";
+    tmp.style.width = "1px";
+    tmp.style.height = "1px";
+    tmp.style.opacity = "0";
+    tmp.style.pointerEvents = "none";
+    document.body.appendChild(tmp);
+    tmp.focus({ preventScroll: true });
+    tmp.select();
+    tmp.setSelectionRange(0, value.length);
+
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (_) {
+      ok = false;
+    } finally {
+      tmp.remove();
+    }
+    return ok;
   }
 
   function runClock() {
@@ -64,7 +104,7 @@
     if (modePill && modeText) {
       modePill.className = `pill ${cfg.simulatorEnabled ? "pill-demo" : "pill-live"}`;
       modeText.textContent = cfg.simulatorEnabled
-        ? "Practice mode"
+        ? "Demo Simulator"
         : "Live Backend API";
     }
 
@@ -72,16 +112,14 @@
     const authText = byId("auth-status-text");
     if (authPill && authText) {
       authPill.className = `pill ${signedIn ? "pill-live" : "pill-guest"}`;
-      authText.textContent = signedIn
-        ? "Signed in"
-        : "Not Authenticated";
+      authText.textContent = signedIn ? "Signed In" : "Not Signed In";
     }
 
     if (user && signedIn) {
       const display = user.full_name || user.email || "Operator";
       const chunks = display.trim().split(/\s+/);
       byId("user-display-name").textContent = display;
-      byId("user-display-role").textContent = user.role || "OFFICER";
+      byId("user-display-role").textContent = user.role || "CIVILIAN";
       byId("user-avatar-initials").textContent = (
         (chunks[0]?.[0] || "") + (chunks[1]?.[0] || chunks[0]?.[1] || "")
       ).toUpperCase();
@@ -100,16 +138,16 @@
     if (signedIn && user) {
       banner.style.borderColor = "rgba(16, 185, 129, 0.35)";
       banner.style.background = "rgba(16, 185, 129, 0.08)";
-      title.style.color = "#6ee7b7";
+      title.style.color = "var(--ok-text)";
       title.textContent = `Authenticated · ${user.role} (JWT Active)`;
       emailEl.textContent = user.email;
       tokenEl.textContent = `Bearer ${String(user.token).slice(0, 56)}...`;
     } else {
       banner.style.borderColor = "rgba(244, 63, 94, 0.35)";
       banner.style.background = "rgba(244, 63, 94, 0.08)";
-      title.style.color = "#fda4af";
-      title.textContent = "Signed Out (No Active JWT)";
-      emailEl.textContent = "Login below";
+      title.style.color = "var(--bad-text)";
+      title.textContent = "Not Authenticated (Guest)";
+      emailEl.textContent = "Sign in required";
       tokenEl.textContent = "No authorization token stored.";
     }
   }
@@ -127,14 +165,20 @@
       const setBar = (id, count) => {
         const el = byId(id);
         if (el)
-          el.style.height = `${Math.max(12, Math.round((count / peak) * 100))}%`;
+          el.style.height =
+            count > 0
+              ? `${Math.max(12, Math.round((count / peak) * 100))}%`
+              : "0%";
       };
       setBar("bar-crit", mix.CRITICAL);
       setBar("bar-high", mix.HIGH);
       setBar("bar-med", mix.MEDIUM);
       setBar("bar-low", mix.LOW);
 
-      const pct = kpi.responseReadiness ?? 0;
+      const pct = Math.max(
+        0,
+        Math.min(100, Number(kpi.responseReadiness ?? 0)),
+      );
       byId("readiness-arc")?.setAttribute(
         "stroke-dashoffset",
         String(Math.round(132 - (132 * pct) / 100)),
@@ -154,9 +198,17 @@
   function resetAnalyticsDisplay() {
     ["kpi-total", "kpi-active", "kpi-critical", "kpi-dispatched"].forEach(
       (id) => {
-        byId(id).textContent = "—";
+        const el = byId(id);
+        if (el) el.textContent = "—";
       },
     );
+    ["bar-crit", "bar-high", "bar-med", "bar-low"].forEach((id) => {
+      const el = byId(id);
+      if (el) el.style.height = "0%";
+    });
+    byId("readiness-arc")?.setAttribute("stroke-dashoffset", "132");
+    const pctEl = byId("readiness-pct");
+    if (pctEl) pctEl.textContent = "--%";
     notify("KPI readout cleared. Click Refresh to reload.", "info");
   }
 
@@ -177,6 +229,28 @@
         notify(`Loaded ${disasterList.length} live incident(s).`, "success");
     } catch (err) {
       notify(`Failed to load incidents: ${err.message}`, "error");
+    }
+  }
+
+  async function deleteIncident(id) {
+    const numId = Number(id);
+    if (!numId) return;
+    const target = disasterList.find((d) => d.id === numId);
+    const label = target ? `#${numId} (${target.title})` : `#${numId}`;
+    if (
+      !window.confirm(
+        `Delete warning/incident ${label}? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await root.EarlyAlertApp.SERVICE.deleteWarning(numId);
+      notify(res?.message || `Incident #${numId} deleted.`, "success");
+      await reloadFeed(false);
+    } catch (err) {
+      notify(`Delete failed: ${err.message}`, "error");
     }
   }
 
@@ -234,16 +308,17 @@
           </div>
           <div class="incident-meta">
             <strong>${cleanText(row.category)}</strong><span>·</span><span>${cleanText(row.location_name)}</span>
-            <span style="font-family:var(--type-code);font-size:10.5px;color:var(--ink-dim);">${coords}</span>
+            <span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);">${coords}</span>
             <span class="status-tag ${cleanText(row.status)}">${cleanText(row.status)}</span>
           </div>
           ${mediaBlock}
           <div class="incident-card-actions">
-            <span style="font-size:11px;color:var(--ink-dim);font-family:var(--type-code);">${row.dispatches.length} unit(s) dispatched</span>
+            <span style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${row.dispatches.length} unit(s) dispatched</span>
             <div class="incident-card-btns">
               <button class="btn btn-ghost btn-xs" data-cmd="locate" data-id="${row.id}">Locate</button>
               <button class="btn btn-primary btn-xs" data-cmd="dispatch" data-id="${row.id}">Dispatch</button>
               <button class="btn btn-cyan btn-xs" data-cmd="chat" data-id="${row.id}">Chat</button>
+              <button class="btn btn-xs" data-cmd="delete" data-id="${row.id}" style="background:rgba(225,29,72,0.16);color:#fda4af;border:1px solid rgba(244,63,94,0.45);">Delete</button>
             </div>
           </div>
         </article>`;
@@ -275,6 +350,7 @@
         evt.stopPropagation();
         const id = Number(btn.dataset.id);
         if (btn.dataset.cmd === "locate") focusIncident(id, true);
+        else if (btn.dataset.cmd === "delete") deleteIncident(id);
         else openForIncident(btn.dataset.cmd, id);
       });
     });
@@ -385,10 +461,7 @@
     if (tab === "chat") {
       const dot = byId("chat-rail-dot");
       if (dot) dot.style.display = "none";
-      if (
-        root.EarlyAlertApp.SERVICE.hasValidToken() ||
-        root.EarlyAlertApp.SETTINGS.read().simulatorEnabled
-      ) {
+      if (root.EarlyAlertApp.SERVICE.hasValidToken()) {
         refreshChat(false);
       } else {
         byId("chat-messages-list").innerHTML =
@@ -435,7 +508,7 @@
     const entries = [];
     row.dispatches.forEach((d) => {
       entries.push(
-        `<div class="mini-log-item"><div class="mini-log-head"><span>Dispatch · ${cleanText(d.agency_name || d.agencyName)}</span><span class="mini-log-time">${shortClock(d.created_at || d.timestamp)}</span></div><div style="color:var(--ink-muted);">${cleanText(d.notes || d.instructions)}</div></div>`,
+        `<div class="mini-log-item"><div class="mini-log-head"><span>Dispatch · ${cleanText(d.agency_name || d.agencyName)}</span><span class="mini-log-time">${shortClock(d.created_at || d.timestamp)}</span></div><div style="color:var(--text-secondary);">${cleanText(d.notes || d.instructions)}</div></div>`,
       );
     });
     row.auditLog
@@ -443,7 +516,7 @@
       .reverse()
       .forEach((a) => {
         entries.push(
-          `<div class="mini-log-item"><div class="mini-log-head"><span>Status → <span style="color:var(--tone-teal);font-family:var(--type-code);">${cleanText(a.new_status || a.status)}</span></span><span class="mini-log-time">${shortClock(a.created_at || a.timestamp)}</span></div><div style="color:var(--ink-dim);font-size:11px;">Logged by ${cleanText(a.changed_by || a.by || "System")}</div></div>`,
+          `<div class="mini-log-item"><div class="mini-log-head"><span>Status → <span style="color:var(--accent-cyan);font-family:var(--font-mono);">${cleanText(a.new_status || a.status)}</span></span><span class="mini-log-time">${shortClock(a.created_at || a.timestamp)}</span></div><div style="color:var(--text-muted);font-size:11px;">Logged by ${cleanText(a.changed_by || a.by || "System")}</div></div>`,
         );
       });
     histEl.innerHTML = entries.length
@@ -541,6 +614,40 @@
   }
 
   function attachListeners() {
+    document.addEventListener("click", async (evt) => {
+      const btn = evt.target.closest(".hotline-copy[data-copy-number]");
+      if (!btn) return;
+      evt.preventDefault();
+      evt.stopPropagation();
+
+      const num = String(btn.dataset.copyNumber || "").trim();
+      if (!num) return;
+
+      const copied = await copyHotlineText(num);
+
+      if (copied) {
+        if (!btn.dataset.defaultLabel) {
+          btn.dataset.defaultLabel = btn.textContent.trim() || "Copy";
+        }
+        const prevTimer = copyResetTimers.get(btn);
+        if (prevTimer) clearTimeout(prevTimer);
+
+        btn.textContent = "Copied!";
+        btn.classList.add("is-copied");
+
+        const timer = setTimeout(() => {
+          btn.textContent = btn.dataset.defaultLabel;
+          btn.classList.remove("is-copied");
+          copyResetTimers.delete(btn);
+        }, 1500);
+        copyResetTimers.set(btn, timer);
+
+        notify(`Copied emergency hotline: ${num}`, "success");
+      } else {
+        notify(`Could not auto-copy. Please dial ${num}.`, "warning");
+      }
+    });
+
     document.querySelectorAll(".rail-btn[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document
@@ -573,26 +680,19 @@
       openSettings("auth"),
     );
 
-    byId("global-search-input")?.addEventListener("keydown", (evt) => {
-      if (evt.key === "Enter" && searchTerm) {
-        const matchedKey = Object.keys(
-          root.EarlyAlertApp.SEED_DATA.REGIONS,
-        ).find((c) => c.includes(searchTerm));
-        root.EarlyAlertApp.METEO.checkWeather(
-          matchedKey || evt.target.value.trim(),
-          true,
-          true,
-        );
-      }
+    byId("global-search-input")?.addEventListener("input", (evt) => {
+      searchTerm = evt.target.value.trim().toLowerCase();
+      renderFeed();
     });
 
     byId("global-search-input")?.addEventListener("keydown", (evt) => {
-      if (evt.key === "Enter" && searchTerm) {
-        const hit = Object.keys(root.EarlyAlertApp.SEED_DATA.REGIONS).find(
-          (c) => c.includes(searchTerm),
-        );
-        if (hit) root.EarlyAlertApp.METEO.checkWeather(hit, true);
-      }
+      if (evt.key !== "Enter") return;
+      const query = evt.target.value.trim();
+      if (!query) return;
+      const lc = query.toLowerCase();
+      const regions = root.EarlyAlertApp.SEED_DATA?.REGIONS || {};
+      const matchedKey = Object.keys(regions).find((c) => c.includes(lc));
+      root.EarlyAlertApp.METEO.checkWeather(matchedKey || query, true, true);
     });
 
     document.querySelectorAll("#map-style-switcher button").forEach((btn) => {
@@ -776,12 +876,23 @@
 
     byId("btn-dispatch-agency")?.addEventListener("click", async () => {
       const id = byId("disp-disaster-id").value;
+      const instructions = byId("disp-instructions").value.trim();
+      if (!instructions) {
+        byId("disp-instructions").focus();
+        notify(
+          "Please enter dispatch instructions before dispatching.",
+          "warning",
+        );
+        return;
+      }
       try {
         const res = await root.EarlyAlertApp.SERVICE.assignAgencyUnit(
           id,
           byId("disp-agency").value,
-          byId("disp-instructions").value,
+          instructions,
         );
+        // ...keep the rest of the existing handler unchanged
+
         notify(
           `Dispatched ${res.dispatch.agency_name} to Incident #${id}.`,
           "success",
@@ -814,16 +925,18 @@
     byId("btn-load-chat")?.addEventListener("click", () => refreshChat(true));
     byId("btn-clear-chat")?.addEventListener("click", () => {
       byId("chat-messages-list").innerHTML =
-        '<div class="empty-state">Chat view cleared. Click <strong>Load</strong> to restore messages.</div>';
+        '<div class="empty-state">Chat view cleared. Click <strong>Load Chat</strong> to restore messages.</div>';
     });
     byId("chat-form")?.addEventListener("submit", async (evt) => {
       evt.preventDefault();
       const input = byId("chat-message-input");
       if (!input.value.trim()) return;
       try {
+        const agencyId =
+          byId("chat-agency")?.value || byId("disp-agency")?.value || "1";
         await root.EarlyAlertApp.SERVICE.postMessage(
           byId("chat-disaster-id").value,
-          byId("chat-agency").value,
+          agencyId,
           input.value,
         );
         input.value = "";
@@ -852,42 +965,37 @@
       input.focus();
     });
 
+    byId("auth-form")?.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      byId("btn-auth-login")?.click();
+    });
+
     byId("btn-auth-login")?.addEventListener("click", async () => {
       try {
         const user = await root.EarlyAlertApp.SERVICE.signIn(
           byId("auth-email").value,
           byId("auth-password").value,
         );
+        byId("auth-password").value = "";
         syncAuthIndicators();
         notify(
           `Signed in as ${user.full_name} (${user.role}). JWT Active.`,
           "success",
         );
+        await reloadFeed(false);
+        await refreshChat(false);
       } catch (err) {
         notify(`Login failed: ${err.message}`, "error");
       }
     });
-    byId("btn-auth-register")?.addEventListener("click", async () => {
-      try {
-        const res = await root.EarlyAlertApp.SERVICE.signUp({
-          full_name: byId("auth-name").value,
-          email: byId("auth-email").value,
-          password: byId("auth-password").value,
-          role: byId("auth-role").value,
-        });
-        syncAuthIndicators();
-        notify(
-          res.needsLogin
-            ? `Account created for ${res.session.email}. Please sign in with your password.`
-            : `Registered & signed in as ${res.session.full_name} (${res.session.role}).`,
-          res.needsLogin ? "info" : "success",
-        );
-      } catch (err) {
-        notify(`Registration failed: ${err.message}`, "error");
-      }
-    });
+
     byId("btn-auth-logout")?.addEventListener("click", async () => {
       await root.EarlyAlertApp.SERVICE.signOut();
+      if (byId("auth-password")) byId("auth-password").value = "";
+      if (byId("chat-messages-list")) {
+        byId("chat-messages-list").innerHTML =
+          '<div class="empty-state">Sign in first to load protected inter-agency messages.</div>';
+      }
       syncAuthIndicators();
       notify("Signed out. JWT cleared.", "warning");
     });
@@ -958,10 +1066,7 @@
     await reloadFeed(false);
     await root.EarlyAlertApp.METEO.checkWeather("Gampaha", false, false);
 
-    if (
-      root.EarlyAlertApp.SERVICE.hasValidToken() ||
-      root.EarlyAlertApp.SETTINGS.read().simulatorEnabled
-    ) {
+    if (root.EarlyAlertApp.SERVICE.hasValidToken()) {
       await refreshChat(false);
     }
   }
@@ -972,6 +1077,9 @@
     openDrawer,
     openForIncident,
     openReportAtPicked,
+    reloadFeed,
+    refreshAll: () => reloadFeed(false),
+    deleteIncident,
   };
 
   document.addEventListener("DOMContentLoaded", initConsole);

@@ -1,12 +1,14 @@
-# Dependencies (covers both root DMEAS\node_modules and dmeas-backend\node_modules)
+# Dependencies (covers root and dmeas-backend)
 node_modules/
-**/node_modules/
 
 # Environment secrets (NEVER commit)
 .env
-**/.env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Uploaded test media (keep empty folder via .gitkeep)
+dmeas-backend/uploads/*
+!dmeas-backend/uploads/.gitkeep
 
 # Logs & OS junk
 *.log
@@ -14,6 +16,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Local-only editor & test script
+# Local-only editor and test files (contain personal email/phone/login creds)
 .vscode/
 dmeas-backend/test-notify.js
+dmeas-backend/test_api.http

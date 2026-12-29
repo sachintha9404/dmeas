@@ -36,7 +36,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
 
   function mount(options = {}) {
     hooks = options;
@@ -76,22 +77,34 @@
   function drawAlertZone(lat, lng, zoneTitle, radiusKm = 15) {
     if (
       !leafletMap ||
-      !Number.isFinite(Number(lat)) ||
-      !Number.isFinite(Number(lng))
-    )
+      lat === null ||
+      lat === undefined ||
+      lat === "" ||
+      lng === null ||
+      lng === undefined ||
+      lng === ""
+    ) {
       return;
+    }
+
     const nLat = Number(lat);
     const nLng = Number(lng);
+    if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return;
+
+    const validRadiusKm = Number(radiusKm) > 0 ? Number(radiusKm) : 15;
+    const safeTitle = String(zoneTitle || "").trim() || "Selected City";
+
     if (geofenceRing) leafletMap.removeLayer(geofenceRing);
     if (geofencePin) leafletMap.removeLayer(geofencePin);
 
     geofenceRing = L.circle([nLat, nLng], {
-      radius: radiusKm * 1000,
+      radius: validRadiusKm * 1000,
       color: "#f43f5e",
       weight: 1.8,
       dashArray: "6 5",
       fillColor: "#f43f5e",
       fillOpacity: 0.14,
+      interactive: false, // Allows clicks inside the 15 km ring to pass through to the map picker
     }).addTo(leafletMap);
 
     const centerIcon = L.divIcon({
@@ -101,16 +114,59 @@
       iconAnchor: [7, 7],
     });
 
-    geofencePin = L.marker([nLat, nLng], { icon: centerIcon }).addTo(leafletMap)
-      .bindPopup(`
-      <div class="popup-card">
-        <div class="popup-title">${Number(radiusKm)} km Alert Zone</div>
-        <div class="popup-meta">${safeStr(zoneTitle)}<br/><span style="font-family:var(--type-code);font-size:10.5px;color:var(--accent-cyan);">${nLat.toFixed(4)}, ${nLng.toFixed(4)}</span></div>
-      </div>
-    `);
+    const popupNode = document.createElement("div");
+    popupNode.className = "popup-card";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "popup-title";
+    titleEl.textContent = `${validRadiusKm} km Alert Zone`;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "popup-meta";
+    metaEl.append(document.createTextNode(safeTitle));
+    metaEl.append(document.createElement("br"));
+
+    const coordEl = document.createElement("span");
+    coordEl.style.fontFamily = "var(--font-mono)";
+    coordEl.style.fontSize = "10.5px";
+    coordEl.style.color = "var(--accent-cyan)";
+    coordEl.textContent = `${nLat.toFixed(4)}, ${nLng.toFixed(4)}`;
+    metaEl.append(coordEl);
+
+    const actionsEl = document.createElement("div");
+    actionsEl.className = "popup-actions";
+
+    const reportBtn = document.createElement("button");
+    reportBtn.type = "button";
+    reportBtn.className = "btn btn-cyan btn-xs";
+    reportBtn.textContent = "Report Incident Here";
+    reportBtn.addEventListener("click", (evt) => {
+      evt.preventDefault();
+      if (typeof L.DomEvent?.stopPropagation === "function") {
+        L.DomEvent.stopPropagation(evt);
+      } else {
+        evt.stopPropagation();
+      }
+      const locInput = document.getElementById("rep-location");
+      const latInput = document.getElementById("rep-lat");
+      const lngInput = document.getElementById("rep-lng");
+      if (locInput) locInput.value = safeTitle;
+      if (latInput) latInput.value = nLat.toFixed(6);
+      if (lngInput) lngInput.value = nLng.toFixed(6);
+      geofencePin?.closePopup();
+      root.EarlyAlertApp?.CONTROLLER?.openDrawer?.("report");
+    });
+
+    actionsEl.append(reportBtn);
+    popupNode.append(titleEl, metaEl, actionsEl);
+
+    geofencePin = L.marker([nLat, nLng], { icon: centerIcon })
+      .addTo(leafletMap)
+      .bindPopup(popupNode)
+      .openPopup();
 
     const labelEl = document.getElementById("map-zone-label");
-    if (labelEl) labelEl.textContent = zoneTitle;
+    if (labelEl) labelEl.textContent = safeTitle;
   }
 
   function clearAlertZone() {
@@ -142,7 +198,7 @@
     }).addTo(leafletMap).bindPopup(`
       <div class="popup-card">
         <div class="popup-title">Picked Coordinates</div>
-        <div class="popup-meta" style="font-family:var(--type-code);color:var(--accent-cyan);">${selectedCoords.lat.toFixed(6)}, ${selectedCoords.lng.toFixed(6)}</div>
+        <div class="popup-meta" style="font-family:var(--font-mono);color:var(--accent-cyan);">${selectedCoords.lat.toFixed(6)}, ${selectedCoords.lng.toFixed(6)}</div>
         <div class="popup-actions"><button class="btn btn-cyan btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openReportAtPicked()">Report Incident Here</button></div>
       </div>
     `);
@@ -189,7 +245,7 @@
           `
         <div class="popup-card">
           <div class="popup-title">#${idNum} ${safeStr(row.title)}</div>
-          <div class="popup-meta"><strong>${safeStr(row.category)}</strong> · <span style="color:var(--bad-text);">${level}</span><br/>${safeStr(row.location_name)}<br/>Status: <span style="font-family:var(--type-code);color:var(--ok-text);">${safeStr(row.status)}</span></div>
+          <div class="popup-meta"><strong>${safeStr(row.category)}</strong> · <span style="color:var(--bad-text);">${level}</span><br/>${safeStr(row.location_name)}<br/>Status: <span style="font-family:var(--font-mono);color:var(--ok-text);">${safeStr(row.status)}</span></div>
           <div class="popup-actions">
             <button class="btn btn-primary btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openForIncident('dispatch', ${idNum})">Dispatch</button>
             <button class="btn btn-ghost btn-xs" onclick="window.EarlyAlertApp.CONTROLLER.openForIncident('chat', ${idNum})">Chat</button>
@@ -220,6 +276,7 @@
     mount,
     switchLayer,
     drawAlertZone,
+    clearAlertZone,
     markPickedCoords,
     resetPickedCoords,
     readPickedCoords,
@@ -228,16 +285,3 @@
     resetView,
   };
 })(window);
-
-root.EarlyAlertApp.GIS_MAP = {
-  mount,
-  switchLayer,
-  drawAlertZone,
-  clearAlertZone,
-  markPickedCoords,
-  resetPickedCoords,
-  readPickedCoords,
-  plotIncidents,
-  panToPoint,
-  resetView,
-};

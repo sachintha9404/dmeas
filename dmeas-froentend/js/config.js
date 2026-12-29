@@ -27,63 +27,44 @@
   const RESPONSE_AGENCIES = [
     {
       code: 1,
-      title: "Disaster Management Centre (DMC)",
-      shortLabel: "DMC",
-      team: "Rapid Boat & Rescue Ops",
+      title: "Sri Lanka Police Emergency",
+      shortLabel: "SL Police",
+      team: "Emergency Dispatch (119) — Colombo",
     },
     {
       code: 2,
-      title: "Sri Lanka Police",
-      shortLabel: "SL Police",
-      team: "Traffic & Road Closure Unit",
+      title: "Fire & Rescue Department",
+      shortLabel: "Fire Dept",
+      team: "Fire & Rescue Unit (110) — Colombo",
     },
     {
       code: 3,
-      title: "Sri Lanka Army Search & Rescue",
-      shortLabel: "SL Army",
-      team: "Heavy Rescue Brigade",
+      title: "Disaster Management Centre (DMC)",
+      shortLabel: "DMC",
+      team: "Disaster Relief Ops (117) — Gampaha",
     },
     {
       code: 4,
-      title: "Sri Lanka Navy Flood Relief",
-      shortLabel: "SL Navy",
-      team: "Amphibious Relief Craft",
-    },
-    {
-      code: 5,
-      title: "Fire & Rescue Department",
-      shortLabel: "Fire Dept",
-      team: "HazMat & Extraction",
-    },
-    {
-      code: 6,
-      title: "Suwa Seriya (1990) Ambulance Service",
+      title: "National Hospital Ambulance Service",
       shortLabel: "1990 EMS",
-      team: "Emergency Medical Unit",
-    },
-    {
-      code: 7,
-      title: "National Building Research Organisation (NBRO)",
-      shortLabel: "NBRO",
-      team: "Landslide Geotech Team",
+      team: "Emergency Medical Unit (1990) — Kandy",
     },
   ];
 
   const REPORT_CATEGORIES = [
     "FLOOD",
     "LANDSLIDE",
-    "CYCLONE",
     "FIRE",
-    "EARTHQUAKE",
-    "TSUNAMI",
-    "DROUGHT",
-    "OTHER",
+    "STORM",
+    "INDUSTRIAL",
+    "ROAD_EMERGENCY",
   ];
   const ALERT_LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
   const INCIDENT_STATES = [
     "REPORTED",
     "UNDER_INVESTIGATION",
     "DISPATCHED",
+    "AREA_EVACUATED",
     "UNDER_CONTROL",
     "CLOSED",
   ];

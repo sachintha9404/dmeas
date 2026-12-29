@@ -36,7 +36,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function clearPendingRedirect() {
@@ -139,7 +140,7 @@
   }
 
   function updateRoleHint() {
-    const role = byId("reg-role")?.value || "OFFICER";
+    const role = byId("reg-role")?.value || "CIVILIAN";
     const hint = byId("reg-role-hint");
     if (hint) hint.textContent = ROLE_HINTS[role] || "";
   }
@@ -227,7 +228,7 @@
     if (prefillEmail && emailEl) {
       emailEl.value = prefillEmail;
     }
-    if (passEl) {
+    if (passEl && emailEl?.value.trim()) {
       passEl.value = "";
       passEl.focus();
     } else {
@@ -240,7 +241,7 @@
     const full_name = (byId("reg-full-name")?.value || "").trim();
     const email = (byId("reg-email")?.value || "").trim();
     const phone_number = (byId("reg-phone")?.value || "").trim();
-    const role = (byId("reg-role")?.value || "OFFICER").trim().toUpperCase();
+    const role = (byId("reg-role")?.value || "CIVILIAN").trim().toUpperCase();
     const password = byId("reg-password")?.value || "";
     const confirmPassword = byId("reg-confirm-password")?.value || "";
 
@@ -256,7 +257,10 @@
       valid = false;
     }
 
-    if (phone_number && !/^[+\d][\d\s-]{6,17}$/.test(phone_number)) {
+    if (!phone_number) {
+      setFieldError("reg-phone", "err-phone", "Enter your phone number.");
+      valid = false;
+    } else if (!/^[+\d][\d\s-]{6,17}$/.test(phone_number)) {
       setFieldError("reg-phone", "err-phone", "Enter a valid phone number.");
       valid = false;
     }
@@ -370,14 +374,12 @@
     byId("btn-reg-clear")?.addEventListener("click", clearForm);
     byId("register-form")?.addEventListener("submit", handleSubmit);
 
-    // Click backdrop to close
     byId("register-modal")?.addEventListener("click", (evt) => {
       if (evt.target.id === "register-modal") {
         closeRegisterModal();
       }
     });
 
-    // Escape key to close
     document.addEventListener("keydown", (evt) => {
       if (
         evt.key === "Escape" &&
@@ -387,7 +389,6 @@
       }
     });
 
-    // Live field validation & strength meter
     byId("reg-role")?.addEventListener("change", updateRoleHint);
     byId("reg-full-name")?.addEventListener("input", () =>
       setFieldError("reg-full-name", "err-full-name", ""),

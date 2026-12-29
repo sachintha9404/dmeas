@@ -11,7 +11,6 @@ const register = async (req, res) => {
       email,
       password,
       phone_number,
-      role,
       district,
       latitude,
       longitude,
@@ -37,8 +36,8 @@ const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
 
-    // ------ Insert user into MySQL ------
-    const userRole = role || "CIVILIAN"; // ------ Default to CIVILIAN if not specified ------
+    // ------ Always assign CIVILIAN role on public registration ------
+    const userRole = "CIVILIAN";
     const [result] = await pool.query(
       `INSERT INTO users (full_name, email, password_hash, phone_number, role, district, latitude, longitude) 
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
