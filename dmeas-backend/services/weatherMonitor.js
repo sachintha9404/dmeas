@@ -1,244 +1,325 @@
-const pool = require("../config/db");
+const db = require("../config/db");
+const { getWeatherForCity } = require("./weatherService");
 
-const MONITORED_ZONES = [
-  {
-    name: "Gampaha (Kelani River Basin)",
-    lat: 6.9614,
-    lon: 79.8837,
-    riskCategory: "FLOOD",
-    floodThresholdM3s: 250,
-  },
-  {
-    name: "Kalutara (Kalu Ganga Basin)",
-    lat: 6.5854,
-    lon: 79.9607,
-    riskCategory: "FLOOD",
-    floodThresholdM3s: 300,
-  },
-  {
-    name: "Matara (Nilwala Ganga Basin)",
-    lat: 5.9549,
-    lon: 80.555,
-    riskCategory: "FLOOD",
-    floodThresholdM3s: 150,
-  },
-  {
-    name: "Ratnapura",
-    lat: 6.7056,
-    lon: 80.3847,
-    riskCategory: "LANDSLIDE",
-    floodThresholdM3s: 180,
-  },
-  {
-    name: "Kandy (Mahaweli Basin)",
-    lat: 7.2906,
-    lon: 80.6337,
-    riskCategory: "LANDSLIDE",
-    floodThresholdM3s: 220,
-  },
+const MONITORED_CITIES = [
+  "Ratnapura",
+  "Kalutara",
+  "Colombo",
+  "Kandy",
+  "Gampaha",
 ];
 
-async function runWeatherEarlyWarningScan(demoMode = false) {
-  const triggeredWarnings = [];
-  const updatedWarnings = [];
+// Used only if weatherService does not return coordinates for a city
+const FALLBACK_COORDS = {
+  ratnapura: { lat: 6.6828, lng: 80.3992 },
+  kalutara: { lat: 6.5854, lng: 79.9607 },
+  colombo: { lat: 6.9271, lng: 79.8612 },
+  kandy: { lat: 7.2906, lng: 80.6337 },
+  gampaha: { lat: 7.084, lng: 80.0098 },
+};
 
-  const [[systemUser]] = await pool.query(
-    `SELECT user_id FROM users ORDER BY FIELD(role, 'ADMIN', 'OFFICER', 'RESPONDER', 'CIVILIAN') LIMIT 1`,
+let schedulerTimer = null;
+let scanInProgress = false;
+
+function toNum(val, fallback = 0) {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function resolveCoords(wx, city) {
+  const loc =
+    wx?.location && typeof wx.location === "object" ? wx.location : {};
+  const lat = Number(wx?.lat ?? wx?.latitude ?? loc.lat ?? loc.latitude);
+  const lng = Number(
+    wx?.lng ?? wx?.lon ?? wx?.longitude ?? loc.lng ?? loc.lon ?? loc.longitude,
   );
-  const reporterId = systemUser ? systemUser.user_id : 1;
-
-  const [disasterCols] = await pool.query(`SHOW COLUMNS FROM disasters`);
-  const hasWeatherSnapshot = disasterCols.some(
-    (c) => c.Field === "weather_snapshot",
+  if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+  return (
+    FALLBACK_COORDS[String(city || "").toLowerCase()] || {
+      lat: null,
+      lng: null,
+    }
   );
+}
 
-  const [alertCols] = await pool.query(`SHOW COLUMNS FROM alerts`);
-  const hasCreatedBy = alertCols.some((c) => c.Field === "created_by");
-  const hasIssuedBy = alertCols.some((c) => c.Field === "issued_by");
+function assessHazard(city, wx) {
+  const cur =
+    wx?.current && typeof wx.current === "object" ? wx.current : wx || {};
+  const hourly = Array.isArray(wx?.hourly)
+    ? wx.hourly
+    : Array.isArray(wx?.forecast)
+      ? wx.forecast
+      : [];
 
-  for (const zone of MONITORED_ZONES) {
-    // -------------------------------------------------------------------------- 1. Fetch Live Meteorological Data --------------------------------------------------------------------------
-    let current = {
-      precipitation: 0,
-      weather_code: 0,
-      wind_speed_10m: 0,
-      temperature_2m: 28,
-    };
-    try {
-      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${zone.lat}&longitude=${zone.lon}&current=temperature_2m,precipitation,weather_code,wind_speed_10m`;
-      const weatherRes = await fetch(weatherUrl);
-      const weatherData = await weatherRes.json();
-      if (weatherData && weatherData.current) current = weatherData.current;
-    } catch (wErr) {
-      console.warn(`Weather fetch skipped for ${zone.name}:`, wErr.message);
-    }
+  const peakRainMm = hourly.length
+    ? Math.max(
+        ...hourly.map((s) => toNum(s.rainMm ?? s.precip_mm ?? s.rain_mm)),
+      )
+    : toNum(cur.rainMm ?? cur.precip_mm);
+  const peakRainProb = hourly.length
+    ? Math.max(
+        ...hourly.map((s) =>
+          toNum(s.rainProb ?? s.chance_of_rain ?? s.rain_probability),
+        ),
+      )
+    : toNum(cur.rainProb);
+  const windKmh = toNum(cur.windKmh ?? cur.wind_kph ?? cur.wind_speed_kmh);
+  const riskScore = toNum(
+    cur.riskScore ?? cur.riskPercent ?? wx?.riskScore ?? wx?.riskPercent,
+  );
+  const riskLevel = String(
+    cur.riskLevel ?? wx?.riskLevel ?? "LOW",
+  ).toUpperCase();
+  const condition = cur.condition || wx?.condition || "Monsoon Conditions";
 
-    // -------------------------------------------------------------------------- 2. Fetch Hydrological River Discharge Forecast (m³/s) --------------------------------------------------------------------------
-    let riverDischarge = 0;
-    let maxForecastDischarge = 0;
-    try {
-      const floodUrl = `https://flood-api.open-meteo.com/v1/flood?latitude=${zone.lat}&longitude=${zone.lon}&daily=river_discharge&forecast_days=3`;
-      const floodRes = await fetch(floodUrl);
-      const floodData = await floodRes.json();
-      if (
-        floodData &&
-        floodData.daily &&
-        Array.isArray(floodData.daily.river_discharge)
-      ) {
-        const validFlows = floodData.daily.river_discharge
-          .filter((v) => v !== null && v !== undefined && !isNaN(Number(v)))
-          .map(Number);
-        if (validFlows.length > 0) {
-          riverDischarge = validFlows[0];
-          maxForecastDischarge = Math.max(...validFlows);
-        }
-      }
-    } catch (floodErr) {
-      console.warn(
-        `Hydrological fetch skipped for ${zone.name}:`,
-        floodErr.message,
-      );
-    }
+  const isTriggered =
+    riskLevel === "DANGEROUS" ||
+    riskLevel === "ELEVATED" ||
+    riskScore >= 50 ||
+    peakRainMm >= 2.5 ||
+    windKmh >= 45;
 
-    // -------------------------------------------------------------------------- 3. Evaluate Thresholds --------------------------------------------------------------------------
-    const heavyRain = current.precipitation >= 15 || current.weather_code >= 80;
-    const highWind = current.wind_speed_10m >= 50;
-    const riverFloodRisk = maxForecastDischarge >= zone.floodThresholdM3s;
-    const shouldTrigger =
-      heavyRain ||
-      highWind ||
-      riverFloodRisk ||
-      (demoMode && zone.name.includes("Gampaha"));
+  const isCritical =
+    riskLevel === "DANGEROUS" ||
+    riskScore >= 75 ||
+    peakRainMm >= 8 ||
+    windKmh >= 60;
 
-    if (!shouldTrigger) continue;
-
-    const category = highWind
-      ? "CYCLONE"
-      : riverFloodRisk
-        ? "FLOOD"
-        : zone.riskCategory;
-    const title = `AUTO EARLY WARNING: ${category} Risk in ${zone.name}`;
-    const telemetrySummary = `River Flow: ${riverDischarge.toFixed(1)} m³/s (3-day peak: ${maxForecastDischarge.toFixed(1)} m³/s) | Rain: ${current.precipitation}mm | Wind: ${current.wind_speed_10m} km/h`;
-    const description = `DMEAS automated hydro-meteorological threshold alert triggered. ${telemetrySummary}.`;
-    const alertMsg = `⚠️ DMEAS Early Warning: ${category} risk in ${zone.name}. ${telemetrySummary}.`;
-
-    // -------------------------------------------------------------------------- 4. Deduplication: Update existing active warning instead of creating duplicates --------------------------------------------------------------------------
-    const [existing] = await pool.query(
-      `SELECT disaster_id FROM disasters 
-             WHERE title = ? AND current_status != 'CLOSED' 
-             ORDER BY disaster_id DESC LIMIT 1`,
-      [title],
-    );
-
-    if (existing.length > 0) {
-      const existingId = existing[0].disaster_id;
-      if (hasWeatherSnapshot) {
-        await pool.query(
-          `UPDATE disasters SET description = ?, weather_snapshot = ? WHERE disaster_id = ?`,
-          [description, telemetrySummary, existingId],
-        );
-      } else {
-        await pool.query(
-          `UPDATE disasters SET description = ? WHERE disaster_id = ?`,
-          [description, existingId],
-        );
-      }
-      await pool.query(
-        `UPDATE alerts SET alert_message = ? WHERE disaster_id = ?`,
-        [alertMsg, existingId],
-      );
-      updatedWarnings.push({
-        disaster_id: existingId,
-        zone: zone.name,
-        status: "Updated existing active alert",
-      });
-      continue;
-    }
-
-    // -------------------------------------------------------------------------- 5. Insert new early-warning incident & public alert --------------------------------------------------------------------------
-    let disasterRes;
-    if (hasWeatherSnapshot) {
-      [disasterRes] = await pool.query(
-        `INSERT INTO disasters 
-                 (reported_by, title, category, severity, description, location_name, latitude, longitude, weather_snapshot, current_status)
-                 VALUES (?, ?, ?, 'HIGH', ?, ?, ?, ?, ?, 'REPORTED')`,
-        [
-          reporterId,
-          title,
-          category,
-          description,
-          zone.name,
-          zone.lat,
-          zone.lon,
-          telemetrySummary,
-        ],
-      );
-    } else {
-      [disasterRes] = await pool.query(
-        `INSERT INTO disasters 
-                 (reported_by, title, category, severity, description, location_name, latitude, longitude, current_status)
-                 VALUES (?, ?, ?, 'HIGH', ?, ?, ?, ?, 'REPORTED')`,
-        [
-          reporterId,
-          title,
-          category,
-          description,
-          zone.name,
-          zone.lat,
-          zone.lon,
-        ],
-      );
-    }
-
-    const newDisasterId = disasterRes.insertId;
-    const safetyMsg = `Monitor river water levels, secure valuables, and follow DMC evacuation advisories.`;
-
-    if (hasCreatedBy) {
-      await pool.query(
-        `INSERT INTO alerts (disaster_id, created_by, alert_message, safety_instructions, radius_km)
-                 VALUES (?, ?, ?, ?, 15.0)`,
-        [newDisasterId, reporterId, alertMsg, safetyMsg],
-      );
-    } else if (hasIssuedBy) {
-      await pool.query(
-        `INSERT INTO alerts (disaster_id, issued_by, alert_message, safety_instructions, radius_km)
-                 VALUES (?, ?, ?, ?, 15.0)`,
-        [newDisasterId, reporterId, alertMsg, safetyMsg],
-      );
-    } else {
-      await pool.query(
-        `INSERT INTO alerts (disaster_id, alert_message, safety_instructions, radius_km)
-                 VALUES (?, ?, ?, 15.0)`,
-        [newDisasterId, alertMsg, safetyMsg],
-      );
-    }
-
-    triggeredWarnings.push({
-      disaster_id: newDisasterId,
-      zone: zone.name,
-      category,
-      telemetry: telemetrySummary,
-    });
-  }
+  const category =
+    /ratnapura|kandy/i.test(city) && peakRainMm >= 1.5 ? "LANDSLIDE" : "FLOOD";
+  const severity = isCritical ? "CRITICAL" : "HIGH";
+  const title = `AUTO EARLY WARNING: ${category} Risk in ${city}`;
+  const description = `${condition} — Peak rain ${peakRainMm.toFixed(1)} mm (${Math.round(peakRainProb)}%), Wind ${windKmh} km/h, Risk ${Math.round(riskScore)}% (${riskLevel}).`;
+  const safetyInstructions =
+    category === "LANDSLIDE"
+      ? "Monitor hillside cracks, stay alert for falling debris, and prepare to move to higher safe ground."
+      : "Avoid low-lying roads and riverbanks, keep drainage clear, and follow DMC advisories.";
 
   return {
-    scanned_zones: MONITORED_ZONES.length,
-    new_warnings_created: triggeredWarnings.length,
-    existing_warnings_updated: updatedWarnings.length,
-    details: [...triggeredWarnings, ...updatedWarnings],
+    city,
+    locationName: wx?.name || wx?.city || `${city}, Sri Lanka`,
+    coords: resolveCoords(wx, city),
+    condition,
+    peakRainMm,
+    peakRainProb,
+    windKmh,
+    riskScore,
+    riskLevel,
+    isTriggered,
+    category,
+    severity,
+    title,
+    description,
+    safetyInstructions,
   };
 }
 
-function startWeatherScheduler() {
-  const THIRTY_MINUTES = 30 * 60 * 1000;
-  console.log(
-    "🌦️ DMEAS Automated Early-Warning Monitor active (checks every 30 mins)",
+async function resolveReporterUserId() {
+  const [rows] = await db.query(
+    "SELECT user_id FROM users ORDER BY user_id ASC LIMIT 1",
   );
-  setInterval(() => {
-    runWeatherEarlyWarningScan(false).catch((err) =>
-      console.error("Scheduler Scan Error:", err),
-    );
-  }, THIRTY_MINUTES);
+  return Array.isArray(rows) && rows.length > 0 ? rows[0].user_id : null;
 }
 
-module.exports = { runWeatherEarlyWarningScan, startWeatherScheduler };
+async function createWarningIncident(assessment, demoMode) {
+  // Prevent duplicate active warnings for the same city title
+  const [existing] = await db.query(
+    "SELECT disaster_id FROM disasters WHERE title = ? AND current_status <> 'CLOSED' LIMIT 1",
+    [assessment.title],
+  );
+  if (Array.isArray(existing) && existing.length > 0) {
+    return null;
+  }
+
+  const reporterId = await resolveReporterUserId();
+  if (!reporterId) {
+    throw new Error(
+      "No user found in users table for reported_by. Register at least one user account first.",
+    );
+  }
+
+  const finalDesc = demoMode
+    ? `[DEMO SCAN] ${assessment.description}`
+    : assessment.description;
+
+  const [insertRes] = await db.query(
+    `INSERT INTO disasters
+     (title, category, severity, location_name, latitude, longitude, current_status, description, reported_by)
+     VALUES (?, ?, ?, ?, ?, ?, 'REPORTED', ?, ?)`,
+    [
+      assessment.title,
+      assessment.category,
+      assessment.severity,
+      assessment.locationName,
+      assessment.coords.lat,
+      assessment.coords.lng,
+      finalDesc,
+      reporterId,
+    ],
+  );
+
+  const disasterId = insertRes?.insertId ?? null;
+
+  // Save alert entry too (wrapped so minor alerts-schema differences do not abort the scan)
+  let alertId = null;
+  if (disasterId) {
+    try {
+      const [alertRes] = await db.query(
+        `INSERT INTO alerts
+         (disaster_id, alert_message, safety_instructions, channel, radius_km)
+         VALUES (?, ?, ?, 'ALL', 15)`,
+        [disasterId, finalDesc, assessment.safetyInstructions],
+      );
+      alertId = alertRes?.insertId ?? null;
+    } catch (err) {
+      console.warn("[weatherMonitor] Skipped alerts insert:", err.message);
+    }
+  }
+
+  // Optional SMS/Email broadcast if services/notificationService.js exists
+  if (!demoMode && alertId) {
+    try {
+      const { notifyUsersForAlert } = require("./notificationService");
+      if (typeof notifyUsersForAlert === "function") {
+        await notifyUsersForAlert({
+          alertId,
+          disasterTitle: assessment.title,
+          severity: assessment.severity,
+          locationName: assessment.locationName,
+          alertMessage: finalDesc,
+          safetyInstructions: assessment.safetyInstructions,
+          radiusKm: 15,
+          channels: ["SMS", "EMAIL"],
+          recipients: [],
+        });
+      }
+    } catch (err) {
+      console.warn("[weatherMonitor] Notification hook skipped:", err.message);
+    }
+  }
+
+  return {
+    id: disasterId,
+    disaster_id: disasterId,
+    reported_by: reporterId,
+    title: assessment.title,
+    category: assessment.category,
+    severity: assessment.severity,
+    location_name: assessment.locationName,
+    latitude: assessment.coords.lat,
+    longitude: assessment.coords.lng,
+    status: "REPORTED",
+    current_status: "REPORTED",
+    description: finalDesc,
+    isAutoWarning: true,
+    created_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Scans monitored Sri Lankan cities and inserts automated early-warning incidents.
+ * Accepts boolean (isDemo) or options object ({ demo: true }).
+ */
+async function scanWeatherAndAlert(options = false) {
+  if (scanInProgress) {
+    return {
+      newWarnings: 0,
+      createdIncident: null,
+      message: "An early-warning scan is already running.",
+    };
+  }
+
+  const demoMode =
+    typeof options === "boolean" ? options : Boolean(options?.demo);
+  scanInProgress = true;
+
+  try {
+    const assessments = [];
+    for (const city of MONITORED_CITIES) {
+      try {
+        const wx = await getWeatherForCity(city);
+        assessments.push(assessHazard(city, wx));
+      } catch (err) {
+        console.warn(`[weatherMonitor] Skipping ${city}:`, err.message);
+      }
+    }
+
+    if (!assessments.length) {
+      return {
+        newWarnings: 0,
+        createdIncident: null,
+        message: "No live weather telemetry could be fetched during scan.",
+      };
+    }
+
+    const created = [];
+    const triggered = assessments.filter((a) => a.isTriggered);
+
+    for (const item of triggered) {
+      const incident = await createWarningIncident(item, demoMode);
+      if (incident) created.push(incident);
+    }
+
+    // In demo mode, if all live readings are currently calm, generate one sample warning
+    if (demoMode && created.length === 0) {
+      const ranked = [...assessments].sort((a, b) => b.riskScore - a.riskScore);
+      for (const candidate of ranked) {
+        const demoItem = {
+          ...candidate,
+          severity: candidate.riskScore >= 60 ? "CRITICAL" : "HIGH",
+        };
+        const incident = await createWarningIncident(demoItem, true);
+        if (incident) {
+          created.push(incident);
+          break;
+        }
+      }
+    }
+
+    const createdIncident = created[0] || null;
+    const message = created.length
+      ? `${created.length} new warning(s) issued (${created.map((c) => `#${c.id} ${c.location_name}`).join(", ")}).`
+      : demoMode
+        ? "All monitored cities already have active warnings."
+        : `Scanned ${assessments.length} cities — no new critical weather thresholds crossed.`;
+
+    return {
+      newWarnings: created.length,
+      createdIncident,
+      message,
+    };
+  } finally {
+    scanInProgress = false;
+  }
+}
+
+function startWeatherScheduler(intervalMinutes) {
+  if (schedulerTimer) return schedulerTimer;
+  const mins = Math.max(
+    5,
+    Number(intervalMinutes || process.env.WEATHER_SCAN_INTERVAL_MIN || 30),
+  );
+  console.log(`[weatherMonitor] Scheduler started (every ${mins} min)`);
+  schedulerTimer = setInterval(
+    () => {
+      scanWeatherAndAlert(false).catch((err) => {
+        console.error("[weatherMonitor] Scheduled scan failed:", err.message);
+      });
+    },
+    mins * 60 * 1000,
+  );
+  return schedulerTimer;
+}
+
+function stopWeatherScheduler() {
+  if (schedulerTimer) {
+    clearInterval(schedulerTimer);
+    schedulerTimer = null;
+  }
+}
+
+module.exports = {
+  scanWeatherAndAlert,
+  startWeatherScheduler,
+  stopWeatherScheduler,
+};

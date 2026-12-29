@@ -1,13 +1,16 @@
+const fs = require("fs");
 const multer = require("multer");
 const path = require("path");
 
+const uploadDir = path.join(__dirname, "..", "uploads");
+fs.mkdirSync(uploadDir, { recursive: true });
+
 // ------ Configure where and how uploaded files are saved ------
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, "uploads/"); // ------ Save inside the uploads/ folder ------
+  destination: (_req, _file, cb) => {
+    cb(null, uploadDir);
   },
-  filename: (req, file, cb) => {
-    // ------ Create unique filename: timestamp + original extension (e.g., 1733591234567.jpg) ------
+  filename: (_req, file, cb) => {
     const uniqueName = Date.now() + path.extname(file.originalname);
     cb(null, uniqueName);
   },
