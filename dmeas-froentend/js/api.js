@@ -456,7 +456,9 @@
     Object.keys(pathVars).forEach((key) => {
       route = route.replace(`:${key}`, encodeURIComponent(pathVars[key]));
     });
-    const base = cfg.serverBaseUrl.replace(/\/+$/, "");
+    const rawBase = cfg.serverBaseUrl.replace(/\/+$/, "");
+    const base = /\/api$/i.test(rawBase) ? rawBase : `${rawBase}/api`;
+
     const params = new URLSearchParams();
     Object.entries(queryObj).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
