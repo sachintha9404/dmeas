@@ -1,7 +1,47 @@
 /* ==========================================================================
-   DMEAS — Complete Mobile Responsive Overrides (<= 768px & Landscape)
-   Matched to real index.html classes/IDs. Loaded LAST after css/alerts.css.
+   DMEAS — Complete Mobile Responsive Overrides
    ========================================================================== */
+
+article:has(> .incident-card-actions),
+article:has(> .incident-card-actions) * {
+  box-sizing: border-box;
+}
+
+article:has(> .incident-card-actions) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.incident-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.incident-card-actions > span {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.incident-card-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.incident-card-btns .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 
 @media (max-width: 768px) {
   html,
@@ -389,34 +429,44 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
+    align-items: stretch;
   }
 
   .dock-tab-btn {
-    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 100%;
+    padding: 10px 4px;
     font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
     min-width: 0;
   }
 
   .feed-controls {
+    display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    width: 100%;
+    min-width: 0;
   }
 
   .filter-pills {
     display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
     max-width: 100%;
-  }
-
-  .filter-pills::-webkit-scrollbar {
-    display: none;
+    min-width: 0;
+    overflow: visible;
   }
 
   .filter-pill {
     flex: 0 0 auto;
+    max-width: 100%;
     white-space: nowrap;
   }
 
@@ -615,6 +665,39 @@
     bottom: calc(70px + env(safe-area-inset-bottom));
     max-width: none;
     width: auto;
+  }
+}
+
+/* Phones (<= 640px): stack unit count above a balanced 2x2 action grid */
+@media (max-width: 640px) {
+  .incident-card-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .incident-card-actions > span {
+    text-align: left;
+  }
+
+  .incident-card-btns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .incident-card-btns .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
