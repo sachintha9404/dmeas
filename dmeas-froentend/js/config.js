@@ -4,12 +4,11 @@
 (function (root) {
   "use strict";
 
-  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v3";
+  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v1";
 
   const BASE_SETTINGS = {
     simulatorEnabled: false,
-    serverBaseUrl: "https://dmeas-1.onrender.com/api",
-
+    serverBaseUrl: "http://localhost:5000/api",
     routes: {
       signIn: "/auth/login",
       signUp: "/auth/register",
@@ -28,44 +27,63 @@
   const RESPONSE_AGENCIES = [
     {
       code: 1,
-      title: "Sri Lanka Police Emergency",
-      shortLabel: "SL Police",
-      team: "Emergency Dispatch (119) — Colombo",
+      title: "Disaster Management Centre (DMC)",
+      shortLabel: "DMC",
+      team: "Rapid Boat & Rescue Ops",
     },
     {
       code: 2,
-      title: "Fire & Rescue Department",
-      shortLabel: "Fire Dept",
-      team: "Fire & Rescue Unit (110) — Colombo",
+      title: "Sri Lanka Police",
+      shortLabel: "SL Police",
+      team: "Traffic & Road Closure Unit",
     },
     {
       code: 3,
-      title: "Disaster Management Centre (DMC)",
-      shortLabel: "DMC",
-      team: "Disaster Relief Ops (117) — Gampaha",
+      title: "Sri Lanka Army Search & Rescue",
+      shortLabel: "SL Army",
+      team: "Heavy Rescue Brigade",
     },
     {
       code: 4,
-      title: "National Hospital Ambulance Service",
+      title: "Sri Lanka Navy Flood Relief",
+      shortLabel: "SL Navy",
+      team: "Amphibious Relief Craft",
+    },
+    {
+      code: 5,
+      title: "Fire & Rescue Department",
+      shortLabel: "Fire Dept",
+      team: "HazMat & Extraction",
+    },
+    {
+      code: 6,
+      title: "Suwa Seriya (1990) Ambulance Service",
       shortLabel: "1990 EMS",
-      team: "Emergency Medical Unit (1990) — Kandy",
+      team: "Emergency Medical Unit",
+    },
+    {
+      code: 7,
+      title: "National Building Research Organisation (NBRO)",
+      shortLabel: "NBRO",
+      team: "Landslide Geotech Team",
     },
   ];
 
   const REPORT_CATEGORIES = [
     "FLOOD",
     "LANDSLIDE",
+    "CYCLONE",
     "FIRE",
-    "STORM",
-    "INDUSTRIAL",
-    "ROAD_EMERGENCY",
+    "EARTHQUAKE",
+    "TSUNAMI",
+    "DROUGHT",
+    "OTHER",
   ];
   const ALERT_LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
   const INCIDENT_STATES = [
     "REPORTED",
     "UNDER_INVESTIGATION",
     "DISPATCHED",
-    "AREA_EVACUATED",
     "UNDER_CONTROL",
     "CLOSED",
   ];
