@@ -1,14 +1,21 @@
 /**
- * -------------------------------------------------------------------------- DMEAS — Centralized Runtime Settings and Backend Route Map (dmeas-backend) --------------------------------------------------------------------------
+ * --------------------------------------------------------------------------
+ * DMEAS — Centralized Runtime Settings and Backend Route Map (dmeas-backend)
+ * --------------------------------------------------------------------------
  */
 (function (root) {
   "use strict";
 
-  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v1";
+  const CONFIG_STORAGE_KEY = "earlyalert_runtime_cfg_v4";
+
+  const HOST = (root.location && root.location.hostname) || "";
+  const IS_LOCAL_HOST = HOST === "localhost" || HOST === "127.0.0.1";
 
   const BASE_SETTINGS = {
     simulatorEnabled: false,
-    serverBaseUrl: "http://localhost:5000/api",
+    serverBaseUrl: IS_LOCAL_HOST
+      ? "http://localhost:5000/api"
+      : "https://dmeas-1.onrender.com/api", // Replace if your new Render backend URL changed
     routes: {
       signIn: "/auth/login",
       signUp: "/auth/register",
