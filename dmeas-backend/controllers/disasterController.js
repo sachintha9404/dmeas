@@ -1,3 +1,9 @@
+const fs = require("fs");
+const {
+  isCloudinaryConfigured,
+  uploadFileToCloudinary,
+} = require("../config/cloudinary");
+
 const pool = require("../config/db");
 
 // -------------------------------------------------------------------------- 1. Report a New Disaster (Civilians & Officers) --------------------------------------------------------------------------
@@ -32,8 +38,20 @@ const reportDisaster = async (req, res) => {
         .json({ message: "Please fill in all required disaster fields" });
     }
 
-    // ------ If a file was uploaded via Multer, store its relative path ------
-    const media_url = req.file ? `/uploads/${req.file.filename}` : null;
+    // ------ Upload to Cloudinary if configured, else keep local /uploads path ------
+    let media_url = null;
+    if (req.file) {
+      if (isCloudinaryConfigured) {
+        try {
+          const uploaded = await uploadFileToCloudinary(req.file.path);
+          media_url = uploaded.secure_url;
+        } finally {
+          fs.promises.unlink(req.file.path).catch(() => {});
+        }
+      } else {
+        media_url = `/uploads/${req.file.filename}`;
+      }
+    }
 
     // ------ Insert disaster into MySQL ------
     const [result] = await pool.query(
