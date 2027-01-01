@@ -17,19 +17,20 @@ const storage = multer.diskStorage({
 });
 
 // ------ Allow only images and videos ------
-const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|gif|mp4|mov|avi/;
-  const extValid = allowedTypes.test(
-    path.extname(file.originalname).toLowerCase(),
-  );
-  const mimeValid = allowedTypes.test(file.mimetype);
+const fileFilter = (_req, file, cb) => {
+  const allowedExt = /\.(jpeg|jpg|png|gif|webp|mp4|mov|avi|webm)$/i;
+  const allowedMime =
+    /^(image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|quicktime|x-msvideo|msvideo|webm))$/i;
+
+  const extValid = allowedExt.test(path.extname(file.originalname));
+  const mimeValid = allowedMime.test(file.mimetype);
 
   if (extValid && mimeValid) {
     cb(null, true);
   } else {
     cb(
       new Error(
-        "Only image (JPEG, PNG, GIF) and video (MP4, MOV) files are allowed!",
+        "Only image (JPEG, PNG, GIF, WebP) and video (MP4, MOV, AVI, WebM) files are allowed!",
       ),
       false,
     );

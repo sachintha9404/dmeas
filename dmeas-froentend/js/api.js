@@ -1,7 +1,5 @@
 /**
- * --------------------------------------------------------------------------
- * DMEAS — REST API Client wired to dmeas-backend (port 5000) + Optional Simulator
- * --------------------------------------------------------------------------
+ * -------------------------------------------------------------------------- DMEAS — REST API Client wired to dmeas-backend (port 5000) + Optional Simulator --------------------------------------------------------------------------
  */
 (function (root) {
   "use strict";
@@ -10,29 +8,6 @@
   let simDisasters = [];
   let simThreads = {};
   let simNextId = 15;
-
-  async function deleteWarning(disasterId) {
-    const id = Number(disasterId);
-    if (!id) throw new Error("Invalid warning ID.");
-
-    if (!isSimMode()) {
-      const origin = root.EarlyAlertApp.SETTINGS.getServerOrigin();
-      return await requestJson(`${origin}/api/weather/warnings/${id}`, {
-        method: "DELETE",
-      });
-    }
-
-    await wait(160);
-    const idx = simDisasters.findIndex((d) => d.id === id);
-    if (idx === -1) throw new Error(`Warning #${id} not found.`);
-    simDisasters.splice(idx, 1);
-    delete simThreads[id];
-    return {
-      deleted: true,
-      disaster_id: id,
-      message: `Warning #${id} deleted.`,
-    };
-  }
 
   function seedSimulator() {
     const seed = root.EarlyAlertApp.SEED_DATA;
@@ -48,27 +23,30 @@
   function readSession() {
     try {
       const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-      if (!saved || saved.signedOut || !saved.token) return null;
-      return saved;
-    } catch (_) {
-      return null;
+      if (saved) return saved;
+    } catch (_) {}
+    if (isSimMode()) {
+      return Object.assign({}, root.EarlyAlertApp.SEED_DATA.DEMO_OPERATOR);
     }
+    return null;
   }
 
   function saveSession(sessionObj) {
     if (!sessionObj) {
-      localStorage.removeItem(SESSION_KEY);
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ signedOut: true }));
     } else {
       localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
     }
   }
 
   function hasValidToken() {
-    return Boolean(readSession()?.token);
+    const sess = readSession();
+    return Boolean(sess && !sess.signedOut && sess.token);
   }
 
   function currentOperator() {
-    return readSession();
+    const sess = readSession();
+    return !sess || sess.signedOut ? null : sess;
   }
 
   function resolveMediaUrl(rawPath) {
@@ -81,15 +59,15 @@
   }
 
   function normalizeDisaster(row) {
-    const parseCoord = (v) =>
-      v === null || v === undefined || v === "" ? NaN : Number(v);
-    const lat = parseCoord(row.latitude);
-    const lng = parseCoord(row.longitude);
+    const lat = Number(row.latitude);
+    const lng = Number(row.longitude);
     const mediaRaw = row.media_url ?? row.mediaUrl ?? row.evidence_url ?? null;
     const mediaType =
       row.media_type ??
       row.mediaType ??
-      (mediaRaw && /\.(mp4|webm|mov)$/i.test(mediaRaw)
+      (mediaRaw &&
+      (/\.(mp4|webm|mov|avi)$/i.test(mediaRaw) ||
+        /\/video\/upload\//i.test(mediaRaw))
         ? "video"
         : mediaRaw
           ? "image"
@@ -104,10 +82,7 @@
         row.location_name || row.locationName || "Unknown location",
       latitude: Number.isFinite(lat) ? lat : null,
       longitude: Number.isFinite(lng) ? lng : null,
-      status: String(
-        row.current_status || row.status || "REPORTED",
-      ).toUpperCase(),
-
+      status: String(row.status || "REPORTED").toUpperCase(),
       description: row.description || "",
       media_url: resolveMediaUrl(mediaRaw),
       media_type: mediaType,
@@ -116,8 +91,7 @@
         row.is_auto_warning ??
         /^AUTO EARLY WARNING/i.test(title),
       ),
-      created_at: row.created_at || row.reported_at || row.createdAt || "",
-
+      created_at: row.created_at || row.createdAt || "",
       dispatches: Array.isArray(row.dispatches) ? row.dispatches : [],
       auditLog: Array.isArray(row.auditLog)
         ? row.auditLog
@@ -135,10 +109,8 @@
         item.sender_name ||
         item.full_name ||
         item.senderName ||
-        "Agency Member",
-      sender_role: String(
-        item.sender_role || item.role || "USER",
-      ).toUpperCase(),
+        "Agency Officer",
+      sender_role: item.sender_role || item.role || "OFFICER",
       agency_name: item.agency_name || item.agency || "",
       message_text: item.message_text ?? item.message ?? "",
       created_at: item.created_at || item.timestamp || new Date().toISOString(),
@@ -148,8 +120,8 @@
   function formatHourLabel(rawTime, idx) {
     if (!rawTime) return `${String((22 + idx) % 24).padStart(2, "0")}:00`;
     const str = String(rawTime);
-    const match = str.match(/(?:T|\s)(\d{2}:\d{2})/);
-    return match ? match[1] : str;
+    const isoMatch = str.match(/T(\d{2}:\d{2})/);
+    return isoMatch ? isoMatch[1] : str;
   }
 
   function normalizeRiskLevel(rawLevel, riskPercent) {
@@ -169,27 +141,19 @@
     const toNum = (v) =>
       v === null || v === undefined || v === "" ? NaN : Number(v);
 
-    const src = raw?.weather || raw?.data || raw || {};
+    const src = raw.weather || raw.data || raw;
     const current = src.current || src;
     const locObj =
       src.location && typeof src.location === "object" ? src.location : null;
-    const rawCandidate =
+    const rawList =
       src.forecast || src.hourly || src.hourly_forecast || src.timeline || [];
-    const rawList = Array.isArray(rawCandidate) ? rawCandidate : [];
 
     const slotTemps = rawList
       .slice(0, 6)
-      .map((s) =>
-        toNum(
-          s.tempC ?? s.temperature_c ?? s.temp ?? s.temp_c ?? s.temperature,
-        ),
-      )
+      .map((s) => toNum(s.temperature_c ?? s.temp ?? s.temp_c ?? s.temperature))
       .filter(Number.isFinite);
-
     const rawCurrentTemp = toNum(
-      current.tempC ??
-        src.tempC ??
-        current.temperature_c ??
+      current.temperature_c ??
         current.temp ??
         current.temp_c ??
         current.temperature,
@@ -197,7 +161,6 @@
     const currentTemp = Number.isFinite(rawCurrentTemp)
       ? rawCurrentTemp
       : (slotTemps[0] ?? 25);
-
     const condition =
       current.condition ||
       current.weather_condition ||
@@ -205,92 +168,50 @@
       src.condition ||
       "Monsoon Conditions";
 
-    const rawHumidity = toNum(
-      current.humidity ?? current.humidity_pct ?? src.humidity,
-    );
-    const humidityVal = Number.isFinite(rawHumidity) ? rawHumidity : 80;
-
     const forecast = rawList.slice(0, 6).map((slot, idx) => {
       const t = toNum(
-        slot.tempC ??
-          slot.temperature_c ??
-          slot.temp ??
-          slot.temp_c ??
-          slot.temperature,
+        slot.temperature_c ?? slot.temp ?? slot.temp_c ?? slot.temperature,
       );
       const rp = toNum(
-        slot.rainProb ??
-          slot.rain_probability ??
+        slot.rain_probability ??
+          slot.rainProb ??
           slot.rain_prob ??
-          slot.chance_of_rain ??
           slot.precipitation_probability,
       );
       const rm = toNum(
-        slot.rainMm ??
-          slot.precipitation_mm ??
+        slot.precipitation_mm ??
+          slot.rainMm ??
           slot.rain_mm ??
-          slot.precip_mm ??
           slot.precipitation,
       );
       const wk = toNum(
-        slot.windKmh ??
-          slot.wind_speed_kmh ??
-          slot.wind_kmh ??
-          slot.wind_kph ??
-          slot.wind_speed,
+        slot.wind_speed_kmh ?? slot.windKmh ?? slot.wind_kmh ?? slot.wind_speed,
       );
-      const hum = toNum(slot.humidity ?? slot.humidity_pct);
-      const sRisk = toNum(
-        slot.riskScore ?? slot.riskPercent ?? slot.risk_percent,
-      );
-      const sRiskLevel = slot.riskLevel || slot.risk_level || "";
-
       return {
         time: formatHourLabel(slot.time || slot.hour, idx),
         temp: Number.isFinite(t) ? t : currentTemp,
-        humidity: Number.isFinite(hum) ? hum : humidityVal,
         condition: slot.condition || slot.description || condition,
-        scene: slot.scene || null,
         rainProb: Number.isFinite(rp) ? rp : 0,
         rainMm: Number.isFinite(rm) ? rm : 0,
         windKmh: Number.isFinite(wk) ? wk : 0,
-        riskScore: Number.isFinite(sRisk) ? sRisk : null,
-        riskLevel: sRiskLevel
-          ? normalizeRiskLevel(sRiskLevel, Number.isFinite(sRisk) ? sRisk : 0)
-          : null,
       };
     });
 
-    const curRainProb = toNum(
-      current.rainProb ?? current.rain_probability ?? src.rainProb,
-    );
-    const curRainMm = toNum(
-      current.rainMm ?? current.precipitation_mm ?? src.rainMm,
-    );
     const peakProb = forecast.length
       ? Math.max(...forecast.map((f) => f.rainProb))
-      : Number.isFinite(curRainProb)
-        ? curRainProb
-        : 0;
+      : 0;
     const peakMm = forecast.length
       ? Math.max(...forecast.map((f) => f.rainMm))
-      : Number.isFinite(curRainMm)
-        ? curRainMm
-        : 0;
-
+      : 0;
     const slotRisks = rawList
       .slice(0, 6)
       .map((s) => String(s.risk_level || s.riskLevel || "").toUpperCase());
     const topSlotRisk =
-      slotRisks.includes("HIGH") ||
-      slotRisks.includes("CRITICAL") ||
-      slotRisks.includes("DANGEROUS")
-        ? "DANGEROUS"
-        : slotRisks.includes("ELEVATED")
-          ? "ELEVATED"
-          : slotRisks.includes("MODERATE")
-            ? "MODERATE"
-            : slotRisks[0] || "";
+      slotRisks.includes("HIGH") || slotRisks.includes("CRITICAL")
+        ? "HIGH"
+        : slotRisks.includes("MODERATE")
+          ? "MODERATE"
+          : slotRisks[0] || "";
 
     const fullName =
       src.name ||
@@ -298,26 +219,18 @@
       src.location_name ||
       src.city ||
       fallbackQuery;
-    const shortName =
-      src.shortName || src.city || String(fullName).split(",")[0].trim();
-
+    const shortName = src.shortName || String(fullName).split(",")[0].trim();
     const rawWind = toNum(
-      current.windKmh ??
-        current.wind_speed_kmh ??
+      current.wind_speed_kmh ??
+        current.windKmh ??
         current.wind_kmh ??
-        current.wind_kph ??
-        current.wind_speed ??
-        src.windKmh,
+        current.wind_speed,
     );
     const windVal = Number.isFinite(rawWind) ? rawWind : 0;
-
+    const rawHumidity = toNum(current.humidity ?? current.humidity_pct);
+    const humidityVal = Number.isFinite(rawHumidity) ? rawHumidity : 80;
     const rawRiskPct = toNum(
-      current.riskScore ??
-        current.riskPercent ??
-        src.riskScore ??
-        src.riskPercent ??
-        src.risk_percent ??
-        current.risk_percent,
+      src.riskPercent ?? src.risk_percent ?? current.risk_percent,
     );
     const riskPercent = Number.isFinite(rawRiskPct)
       ? rawRiskPct
@@ -325,13 +238,8 @@
           95,
           Math.max(15, Math.round(peakProb * 0.7 + (peakMm > 5 ? 30 : 12))),
         );
-
     const riskLevel = normalizeRiskLevel(
-      current.riskLevel ||
-        src.riskLevel ||
-        src.risk_level ||
-        current.risk_level ||
-        topSlotRisk,
+      src.riskLevel || src.risk_level || current.risk_level || topSlotRisk,
       riskPercent,
     );
 
@@ -340,8 +248,8 @@
         src.latitude ??
         locObj?.lat ??
         locObj?.latitude ??
-        raw?.lat ??
-        raw?.latitude,
+        raw.lat ??
+        raw.latitude,
     );
     const lng = toNum(
       src.lon ??
@@ -350,54 +258,12 @@
         locObj?.lon ??
         locObj?.lng ??
         locObj?.longitude ??
-        raw?.lon ??
-        raw?.lng ??
-        raw?.longitude,
+        raw.lon ??
+        raw.lng ??
+        raw.longitude,
     );
-
-    const highNum = toNum(
-      current.highC ??
-        src.highC ??
-        src.high ??
-        current.temp_max ??
-        src.temp_max,
-    );
-    const lowNum = toNum(
-      current.lowC ?? src.lowC ?? src.low ?? current.temp_min ?? src.temp_min,
-    );
-
-    const VALID_SCENES = [
-      "storm",
-      "rain",
-      "fog",
-      "partly-cloudy",
-      "cloudy",
-      "clear",
-    ];
-    const explicitScene = String(
-      src.scene || current.scene || "",
-    ).toLowerCase();
-    const theme = VALID_SCENES.includes(explicitScene)
-      ? explicitScene
-      : (() => {
-          const c = String(condition || "").toLowerCase();
-          if (
-            /thunder|lightning|storm|cyclone|gale|squall|tempest|hail/.test(c)
-          )
-            return "storm";
-          if (/rain|shower|drizzle|downpour/.test(c)) return "rain";
-          if (/fog|mist|haze|smoke/.test(c)) return "fog";
-          if (
-            /partly\s*cloud|mostly\s*cloud|few\s*clouds|locally\s*cloud|scattered|broken/.test(
-              c,
-            )
-          )
-            return "partly-cloudy";
-          if (/cloud|overcast/.test(c)) return "cloudy";
-          if (/clear|sun|fair|bright/.test(c)) return "clear";
-          if (peakMm >= 0.5 || peakProb >= 60) return "rain";
-          return "cloudy";
-        })();
+    const highNum = toNum(src.high ?? current.temp_max ?? src.temp_max);
+    const lowNum = toNum(src.low ?? current.temp_min ?? src.temp_min);
 
     return {
       name: fullName,
@@ -406,8 +272,7 @@
       lng: Number.isFinite(lng) ? lng : null,
       condition,
       headline: src.headline || condition,
-      description:
-        src.description || src.advice || `Live telemetry from ${fullName}.`,
+      description: src.description || `Live telemetry from ${fullName}.`,
       temp: currentTemp,
       high: (Number.isFinite(highNum)
         ? highNum
@@ -426,15 +291,14 @@
       peakRainRisk:
         src.peakRainRisk ||
         src.peak_rain_risk ||
-        `${Math.round(peakProb)}% (${peakMm.toFixed(1)}mm)`,
+        (forecast.length ? `${peakProb}% (${peakMm.toFixed(1)}mm)` : "0%"),
       dataSource:
         src.dataSource || src.data_source || src.source || "Open-Meteo",
-      updatedAt: src.updatedAt || src.updated_at || null,
       riskLevel,
       riskPercent,
-      scene: theme,
-      theme,
-      alerts: Array.isArray(src.alerts) ? src.alerts : [],
+      theme:
+        src.theme ||
+        (/storm|rain|shower|thunder/i.test(condition) ? "storm" : "cloudy"),
       forecast,
     };
   }
@@ -456,9 +320,7 @@
     Object.keys(pathVars).forEach((key) => {
       route = route.replace(`:${key}`, encodeURIComponent(pathVars[key]));
     });
-    const rawBase = cfg.serverBaseUrl.replace(/\/+$/, "");
-    const base = /\/api$/i.test(rawBase) ? rawBase : `${rawBase}/api`;
-
+    const base = cfg.serverBaseUrl.replace(/\/+$/, "");
     const params = new URLSearchParams();
     Object.entries(queryObj).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
@@ -484,13 +346,10 @@
     } catch (_) {
       parsed = { message: rawText };
     }
-    if (!res.ok) {
-      const err = new Error(
+    if (!res.ok)
+      throw new Error(
         parsed.message || parsed.error || `HTTP ${res.status} error`,
       );
-      err.status = res.status;
-      throw err;
-    }
     return parsed;
   }
 
@@ -510,7 +369,7 @@
       const session = {
         full_name: userObj.full_name || userObj.name || email.split("@")[0],
         email: userObj.email || email,
-        role: String(userObj.role || "CIVILIAN").toUpperCase(),
+        role: String(userObj.role || "OFFICER").toUpperCase(),
         token,
       };
       saveSession(session);
@@ -518,10 +377,13 @@
     }
 
     await wait(240);
-    const label = email
-      .split("@")[0]
-      .replace(/[._-]+/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const label =
+      email.toLowerCase() === "kavindu@dmeas.lk"
+        ? "Kavindu Rathnayake"
+        : email
+            .split("@")[0]
+            .replace(/[._-]+/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase());
     const session = {
       full_name: label,
       email,
@@ -589,68 +451,30 @@
         method: "GET",
       });
       const d = raw.data || raw;
-      const summary = d.summary || d;
-
-      // Convert SQL row array ([{ severity, count }]) to lookup map ({ CRITICAL: 1 })
-      const sevSource = d.breakdown || d.by_severity || d.bySeverity || {};
-      const sevMap = Array.isArray(sevSource)
-        ? sevSource.reduce((acc, row) => {
-            const key = String(row.severity || "").toUpperCase();
-            if (key) acc[key] = Number(row.count ?? 0);
-            return acc;
-          }, {})
-        : sevSource;
+      const sevMap = d.breakdown || d.by_severity || d.bySeverity || {};
       const readCount = (k) =>
         Number(sevMap[k] ?? sevMap[k.toLowerCase()] ?? 0);
-
       const total = Number(
-        summary.total ??
-          summary.total_disasters ??
-          summary.totalIncidents ??
-          d.total ??
-          d.total_disasters ??
-          0,
+        d.total ?? d.total_disasters ?? d.totalIncidents ?? 0,
       );
       const active = Number(
-        summary.active ??
-          summary.active_disasters ??
-          summary.activeIncidents ??
-          d.active ??
-          d.active_disasters ??
-          total,
+        d.active ?? d.active_disasters ?? d.activeIncidents ?? total,
       );
       const critical = Number(
-        summary.critical ??
-          summary.critical_active ??
-          summary.critical_count ??
-          d.critical ??
-          d.critical_active ??
-          readCount("CRITICAL"),
+        d.critical ?? d.critical_count ?? readCount("CRITICAL"),
       );
-
-      // Sum total_dispatches across agency_workload when no top-level total exists
-      const workloadSum = Array.isArray(d.agency_workload)
-        ? d.agency_workload.reduce(
-            (sum, a) => sum + Number(a.total_dispatches ?? 0),
-            0,
-          )
-        : 0;
       const dispatchedUnits = Number(
         d.dispatchedUnits ??
           d.dispatched_units ??
           d.total_dispatches ??
           d.active_dispatches ??
-          summary.total_dispatches ??
-          workloadSum,
+          0,
       );
-
       const readiness = Number(
         d.responseReadiness ??
           d.response_readiness ??
-          summary.response_readiness ??
           Math.min(98, 70 + dispatchedUnits * 5),
       );
-
       return {
         total,
         active,
@@ -694,7 +518,7 @@
     if (!isSimMode()) {
       const raw = await requestJson(
         buildEndpointUrl("weather", {}, { city: query }),
-        { method: "GET", cache: "no-store" },
+        { method: "GET" },
       );
       return normalizeWeather(raw, query);
     }
@@ -708,7 +532,6 @@
     const tempBase = +(23 + (hash % 7) + (hash % 9) * 0.1).toFixed(1);
     const wind = +(4 + (hash % 14) + 0.4).toFixed(1);
     const wet = hash % 2 === 0;
-    const simScene = wet ? "rain" : "partly-cloudy";
     const pretty = query.replace(/\b\w/g, (c) => c.toUpperCase());
     return {
       name: pretty.includes("Sri Lanka") ? pretty : `${pretty}, Sri Lanka`,
@@ -727,8 +550,7 @@
       dataSource: "Simulator",
       riskLevel: wet ? "ELEVATED" : "LOW",
       riskPercent: wet ? 56 : 26,
-      scene: simScene,
-      theme: simScene,
+      theme: wet ? "storm" : "cloudy",
       forecast: [
         {
           time: "22:00",
@@ -956,12 +778,8 @@
       form.append("category", payload.category);
       form.append("severity", payload.severity);
       form.append("location_name", payload.location_name.trim());
-      if (String(payload.latitude ?? "").trim() !== "") {
-        form.append("latitude", String(payload.latitude).trim());
-      }
-      if (String(payload.longitude ?? "").trim() !== "") {
-        form.append("longitude", String(payload.longitude).trim());
-      }
+      form.append("latitude", payload.latitude);
+      form.append("longitude", payload.longitude);
       form.append("description", (payload.description || "").trim());
       if (payload.mediaFile) form.append("media", payload.mediaFile);
       const raw = await requestJson(buildEndpointUrl("disasters"), {
@@ -1010,7 +828,6 @@
 
   async function assignAgencyUnit(disasterId, agencyCode, notes) {
     const id = Number(disasterId);
-    const safeAgency = Number(agencyCode) || 1;
     if (!id) throw new Error("Specify a valid Target Disaster ID.");
     if (!notes || !notes.trim())
       throw new Error("Dispatch notes are required.");
@@ -1020,16 +837,16 @@
         method: "POST",
         body: JSON.stringify({
           disaster_id: id,
-          agency_id: safeAgency,
+          agency_id: Number(agencyCode),
           team_notes: notes.trim(),
         }),
       });
       const agency = root.EarlyAlertApp.SETTINGS.RESPONSE_AGENCIES.find(
-        (a) => a.code === safeAgency,
+        (a) => a.code === Number(agencyCode),
       );
       return {
         dispatch: Object.assign(
-          { agency_name: agency ? agency.title : `Agency #${safeAgency}` },
+          { agency_name: agency ? agency.title : `Agency #${agencyCode}` },
           raw.dispatch || raw,
         ),
       };
@@ -1039,15 +856,15 @@
     const target = simDisasters.find((d) => d.id === id);
     if (!target) throw new Error(`Incident #${id} not found.`);
     const agency = root.EarlyAlertApp.SETTINGS.RESPONSE_AGENCIES.find(
-      (a) => a.code === safeAgency,
-    ) || { code: safeAgency, title: `Agency #${safeAgency}` };
+      (a) => a.code === Number(agencyCode),
+    ) || { code: Number(agencyCode), title: `Agency #${agencyCode}` };
     const user = currentOperator();
     const log = {
       id: `DSP-${Math.floor(400 + Math.random() * 599)}`,
       agency_id: agency.code,
       agency_name: agency.title,
       notes: notes.trim(),
-      dispatched_by: user ? user.full_name : "Guest",
+      dispatched_by: user ? user.full_name : "Command Officer",
       created_at: new Date().toISOString(),
     };
     target.dispatches.unshift(log);
@@ -1055,7 +872,9 @@
       target.status = "DISPATCHED";
       target.auditLog.push({
         new_status: "DISPATCHED",
-        changed_by: user ? `${user.full_name} (${user.role})` : "Guest",
+        changed_by: user
+          ? `${user.full_name} (${user.role})`
+          : "Command Officer",
         created_at: new Date().toISOString(),
       });
     }
@@ -1079,7 +898,7 @@
     target.status = nextStatus;
     target.auditLog.push({
       new_status: nextStatus,
-      changed_by: user ? `${user.full_name} (${user.role})` : "Guest",
+      changed_by: user ? `${user.full_name} (${user.role})` : "Command Officer",
       created_at: new Date().toISOString(),
     });
     return target;
@@ -1100,28 +919,8 @@
     return (simThreads[id] || []).map(normalizeMessage);
   }
 
-  async function deleteDisaster(disasterId) {
-    const id = Number(disasterId);
-    if (!id) throw new Error("Specify a valid Disaster ID.");
-
-    if (!isSimMode()) {
-      return await requestJson(
-        buildEndpointUrl("disasters") + `/${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      );
-    }
-
-    await wait(160);
-    const idx = simDisasters.findIndex((d) => Number(d.id) === id);
-    if (idx === -1) throw new Error(`Incident #${id} not found.`);
-    simDisasters.splice(idx, 1);
-    delete simThreads[id];
-    return { deleted: true, id, message: `Warning #${id} deleted.` };
-  }
-
   async function postMessage(disasterId, agencyCode, messageText) {
     const id = Number(disasterId);
-    const safeAgency = Number(agencyCode) || 1;
     if (!id) throw new Error("Enter a Disaster ID first.");
     if (!messageText || !messageText.trim())
       throw new Error("Message cannot be empty.");
@@ -1130,7 +929,7 @@
         method: "POST",
         body: JSON.stringify({
           disaster_id: id,
-          agency_id: safeAgency,
+          agency_id: Number(agencyCode),
           message_text: messageText.trim(),
         }),
       });
@@ -1140,13 +939,13 @@
     await wait(160);
     const user = currentOperator();
     const agency = root.EarlyAlertApp.SETTINGS.RESPONSE_AGENCIES.find(
-      (a) => a.code === safeAgency,
+      (a) => a.code === Number(agencyCode),
     );
     const entry = {
       id: `MSG-${Date.now()}`,
       disaster_id: id,
-      sender_name: user ? user.full_name : "Guest",
-      sender_role: user ? user.role : "GUEST",
+      sender_name: user ? user.full_name : "Guest Officer",
+      sender_role: user ? user.role : "OFFICER",
       agency_name: agency ? agency.shortLabel : "DMC",
       message_text: messageText.trim(),
       created_at: new Date().toISOString(),
@@ -1160,7 +959,6 @@
 
   root.EarlyAlertApp = root.EarlyAlertApp || {};
   root.EarlyAlertApp.SERVICE = {
-    readSession,
     hasValidToken,
     currentOperator,
     signIn,
@@ -1176,9 +974,5 @@
     changeDisasterStatus,
     fetchMessages,
     postMessage,
-    fetchDisasters,
-    createDisaster,
-    deleteWarning,
-    assignAgencyUnit,
   };
 })(window);
