@@ -240,10 +240,7 @@ const sendTestNotification = async (req, res) => {
       "[DMEAS TEST] Early warning notification service is operational.";
     const result = {};
 
-    if (
-      (selectedChannel === "SMS" || selectedChannel === "ALL") &&
-      cleanPhone
-    ) {
+    if ((selectedChannel === "SMS" || selectedChannel === "ALL") && cleanPhone) {
       result.sms = await sendSms({ to: cleanPhone, message: text });
     }
     if (

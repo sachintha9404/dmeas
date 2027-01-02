@@ -54,6 +54,7 @@ router.delete(
       conn = await db.getConnection();
       await conn.beginTransaction();
 
+      await conn.query("DELETE FROM messages WHERE disaster_id = ?", [id]);
       await conn.query("DELETE FROM alerts WHERE disaster_id = ?", [id]);
       await conn.query("DELETE FROM status_logs WHERE disaster_id = ?", [id]);
       await conn.query("DELETE FROM dispatches WHERE disaster_id = ?", [id]);
@@ -78,7 +79,7 @@ router.delete(
         await conn.rollback().catch(() => {});
       }
       console.error("[Delete Disaster Error]", err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Server error deleting incident." });
     } finally {
       if (conn) conn.release();
     }

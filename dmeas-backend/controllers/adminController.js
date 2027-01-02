@@ -52,13 +52,9 @@ const createOfficer = async (req, res) => {
       req.body || {};
 
     const normalizedName = String(full_name || "").trim();
-    const normalizedEmail = String(email || "")
-      .trim()
-      .toLowerCase();
+    const normalizedEmail = String(email || "").trim().toLowerCase();
     const normalizedPhone = String(phone_number || "").trim();
-    const normalizedDistrict = district
-      ? String(district).trim() || null
-      : null;
+    const normalizedDistrict = district ? String(district).trim() || null : null;
 
     if (
       !normalizedName ||
@@ -99,8 +95,7 @@ const createOfficer = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
-    const effectiveDistrict =
-      normalizedDistrict || agencyRows[0].district || null;
+    const effectiveDistrict = normalizedDistrict || agencyRows[0].district || null;
 
     const [result] = await pool.query(
       `INSERT INTO users (full_name, email, password_hash, phone_number, role, district, agency_id)

@@ -59,7 +59,7 @@ const createDispatch = async (req, res) => {
       });
     }
 
-    const [agencyRows] = await conn.query(
+    const [agencyRows] = await pool.query(
       "SELECT agency_id, agency_name FROM agencies WHERE agency_id = ?",
       [agencyId],
     );
