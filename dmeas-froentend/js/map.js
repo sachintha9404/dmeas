@@ -207,12 +207,12 @@
       Number.isFinite(Number(lat)) &&
       Number.isFinite(Number(lng))
     ) {
-      leafletMap.flyTo([Number(lat), Number(lng)], zoom, { duration: 0.75 });
+      leafletMap.setView([Number(lat), Number(lng)], zoom, { animate: false });
     }
   }
 
   function resetView() {
-    if (leafletMap) leafletMap.flyTo([7.25, 80.45], 8, { duration: 0.75 });
+    if (leafletMap) leafletMap.setView([7.25, 80.45], 8, { animate: false });
   }
 
   root.EarlyAlertApp = root.EarlyAlertApp || {};
