@@ -16,18 +16,14 @@
     '<circle cx="12" cy="12" r="3"></circle>' +
     "</svg>";
 
+  const PUBLIC_ROLE = "CIVILIAN";
   const ROLE_HINTS = {
     CIVILIAN:
-      "Report incidents, check live weather, and receive nearby 15 km public alerts.",
-    RESPONDER:
-      "Field rescue unit role for viewing assigned dispatches and coordination logs.",
-    OFFICER:
-      "Disaster management officer role for dispatching agencies and updating incident status.",
-    ADMIN:
-      "Administrative access across command console operations and user oversight.",
+      "Public accounts can report incidents, check live weather, and view nearby 15 km alerts. Department officers are registered by the system Admin.",
   };
 
   let redirectTimer = null;
+  let pendingSessionReload = false;
 
   const byId = (id) => document.getElementById(id);
 
@@ -36,8 +32,7 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+      .replace(/"/g, "&quot;");
   }
 
   function clearPendingRedirect() {
@@ -139,10 +134,13 @@
     }
   }
 
-  function updateRoleHint() {
-    const role = byId("reg-role")?.value || "CIVILIAN";
+  function lockRoleSelection() {
+    const roleSelect = byId("reg-role");
+    if (roleSelect && roleSelect.value !== PUBLIC_ROLE) {
+      roleSelect.value = PUBLIC_ROLE;
+    }
     const hint = byId("reg-role-hint");
-    if (hint) hint.textContent = ROLE_HINTS[role] || "";
+    if (hint) hint.textContent = ROLE_HINTS.CIVILIAN;
   }
 
   function renderModeBadge() {
@@ -174,9 +172,10 @@
 
   function clearForm() {
     clearPendingRedirect();
+    pendingSessionReload = false;
     byId("register-form")?.reset();
     clearAllErrors();
-    updateRoleHint();
+    lockRoleSelection();
     updateStrengthUI();
     resetRegPasswordVisibility();
     resetSubmitButton();
@@ -184,6 +183,7 @@
 
   function openRegisterModal() {
     clearPendingRedirect();
+    pendingSessionReload = false;
     const closeSettingsBtn = byId("btn-close-settings");
     if (closeSettingsBtn) {
       closeSettingsBtn.click();
@@ -192,7 +192,7 @@
     }
 
     renderModeBadge();
-    updateRoleHint();
+    lockRoleSelection();
     updateStrengthUI();
     clearAllErrors();
     resetRegPasswordVisibility();
@@ -211,10 +211,23 @@
     resetRegPasswordVisibility();
     setBanner("", "");
     resetSubmitButton();
+
+    if (pendingSessionReload) {
+      pendingSessionReload = false;
+      root.EarlyAlertApp?.ROLE_UI?.apply?.();
+      window.location.reload();
+    }
   }
 
   function openLoginModal(prefillEmail = "") {
-    closeRegisterModal();
+    // Switching explicitly to Login skips auto-reload so the modal stays open
+    pendingSessionReload = false;
+    clearPendingRedirect();
+    byId("register-modal")?.classList.remove("open");
+    resetRegPasswordVisibility();
+    setBanner("", "");
+    resetSubmitButton();
+    root.EarlyAlertApp?.ROLE_UI?.apply?.();
 
     const settingsModal = byId("settings-modal");
     if (!settingsModal) return;
@@ -228,7 +241,7 @@
     if (prefillEmail && emailEl) {
       emailEl.value = prefillEmail;
     }
-    if (passEl && emailEl?.value.trim()) {
+    if (passEl) {
       passEl.value = "";
       passEl.focus();
     } else {
@@ -236,12 +249,19 @@
     }
   }
 
+  function isValidPhone(value) {
+    if (!value) return true;
+    if (!/^\+?[\d\s()-]+$/.test(value)) return false;
+    const digits = value.replace(/\D/g, "");
+    return digits.length >= 7 && digits.length <= 15;
+  }
+
   function validateForm() {
     clearAllErrors();
     const full_name = (byId("reg-full-name")?.value || "").trim();
     const email = (byId("reg-email")?.value || "").trim();
     const phone_number = (byId("reg-phone")?.value || "").trim();
-    const role = (byId("reg-role")?.value || "CIVILIAN").trim().toUpperCase();
+    const role = PUBLIC_ROLE;
     const password = byId("reg-password")?.value || "";
     const confirmPassword = byId("reg-confirm-password")?.value || "";
 
@@ -257,11 +277,12 @@
       valid = false;
     }
 
-    if (!phone_number) {
-      setFieldError("reg-phone", "err-phone", "Enter your phone number.");
-      valid = false;
-    } else if (!/^[+\d][\d\s-]{6,17}$/.test(phone_number)) {
-      setFieldError("reg-phone", "err-phone", "Enter a valid phone number.");
+    if (!isValidPhone(phone_number)) {
+      setFieldError(
+        "reg-phone",
+        "err-phone",
+        "Enter a valid phone number (7–15 digits).",
+      );
       valid = false;
     }
 
@@ -314,12 +335,16 @@
       const result = await root.EarlyAlertApp.SERVICE.signUp(payload);
 
       if (result && !result.needsLogin) {
+        pendingSessionReload = true;
+        root.EarlyAlertApp?.ROLE_UI?.apply?.();
+
         setBanner(
           "success",
           `Account created for <strong>${escapeHtml(result.session.full_name)}</strong> (${escapeHtml(result.session.role)}). Refreshing console...` +
             '<button type="button" class="reg-inline-action" id="btn-reg-reload-now">Refresh now</button>',
         );
         byId("btn-reg-reload-now")?.addEventListener("click", () => {
+          pendingSessionReload = false;
           window.location.reload();
         });
         root.EarlyAlertApp?.CONTROLLER?.notify?.(
@@ -327,6 +352,7 @@
           "success",
         );
         redirectTimer = setTimeout(() => {
+          pendingSessionReload = false;
           window.location.reload();
         }, 1200);
       } else {
@@ -357,7 +383,7 @@
 
   function init() {
     renderModeBadge();
-    updateRoleHint();
+    lockRoleSelection();
     updateStrengthUI();
 
     bindPasswordToggle("reg-password", "btn-toggle-reg-password");
@@ -374,12 +400,14 @@
     byId("btn-reg-clear")?.addEventListener("click", clearForm);
     byId("register-form")?.addEventListener("submit", handleSubmit);
 
+    // Click backdrop to close
     byId("register-modal")?.addEventListener("click", (evt) => {
       if (evt.target.id === "register-modal") {
         closeRegisterModal();
       }
     });
 
+    // Escape key to close
     document.addEventListener("keydown", (evt) => {
       if (
         evt.key === "Escape" &&
@@ -389,7 +417,8 @@
       }
     });
 
-    byId("reg-role")?.addEventListener("change", updateRoleHint);
+    // Live field validation, locked role, & strength meter
+    byId("reg-role")?.addEventListener("change", lockRoleSelection);
     byId("reg-full-name")?.addEventListener("input", () =>
       setFieldError("reg-full-name", "err-full-name", ""),
     );

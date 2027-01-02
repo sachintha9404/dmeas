@@ -4,7 +4,9 @@
 (function (root) {
   "use strict";
 
-  const AUTH_STORAGE_KEY = "earlyalert_auth_state_v1";
+  const VALID_ALERT_CHANNELS = ["ALL", "SMS", "EMAIL", "IN_APP"];
+  const VALID_TEST_CHANNELS = ["ALL", "SMS", "EMAIL"];
+
   const byId = (id) => document.getElementById(id);
 
   function escapeHtml(str) {
@@ -16,31 +18,34 @@
       .replace(/'/g, "&#39;");
   }
 
-  function getApiConfig() {
-    const cfg = root.EarlyAlertApp?.SETTINGS?.read?.() || {};
-    const rawBase = cfg.serverBaseUrl || "http://localhost:5000/api";
-    return {
-      simulatorEnabled: Boolean(cfg.simulatorEnabled),
-      baseUrl: String(rawBase).replace(/\/+$/, ""),
-    };
+  function isSimMode() {
+    return Boolean(root.EarlyAlertApp?.SETTINGS?.read?.()?.simulatorEnabled);
   }
 
-  function getAuthToken() {
+  function getUser() {
     const svc = root.EarlyAlertApp?.SERVICE;
-    const fromService =
-      svc?.readSession?.()?.token ||
-      svc?.getSession?.()?.token ||
-      svc?.currentOperator?.()?.token;
-    if (fromService) return fromService;
-
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem(AUTH_STORAGE_KEY) || "null",
-      );
-      return saved?.token || null;
-    } catch {
+    if (!svc || typeof svc.currentOperator !== "function") return null;
+    if (typeof svc.hasValidToken === "function" && !svc.hasValidToken()) {
       return null;
     }
+    const u = svc.currentOperator();
+    return u && !u.signedOut ? u : null;
+  }
+
+  function getRole() {
+    const u = getUser();
+    return u && u.role ? String(u.role).toUpperCase() : "GUEST";
+  }
+
+  function isValidPhone(value) {
+    if (!value) return false;
+    if (!/^\+?[\d\s()-]+$/.test(value)) return false;
+    const digits = value.replace(/\D/g, "");
+    return digits.length >= 7 && digits.length <= 15;
+  }
+
+  function isValidEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 
   function notify(msg, kind = "info") {
@@ -53,11 +58,13 @@
     const authTab = modal.querySelector('[data-modal-tab="auth"]');
     if (authTab) authTab.click();
     modal.classList.add("open");
+
     const emailEl = byId("auth-email");
+    const passEl = byId("auth-password");
     if (emailEl && !emailEl.value.trim()) {
       emailEl.focus();
     } else {
-      byId("auth-password")?.focus();
+      passEl?.focus();
     }
   }
 
@@ -78,8 +85,7 @@
     const text = byId("alert-mode-text");
     if (!badge || !text) return;
 
-    const { simulatorEnabled } = getApiConfig();
-    if (simulatorEnabled) {
+    if (isSimMode()) {
       badge.classList.add("is-sim");
       text.textContent = "Demo Simulator";
     } else {
@@ -88,36 +94,10 @@
     }
   }
 
-  async function postWithJwt(path, bodyObj) {
-    const { baseUrl } = getApiConfig();
-    const token = getAuthToken();
-
-    if (!token) {
-      const err = new Error("NO_TOKEN");
-      err.code = "NO_TOKEN";
-      throw err;
-    }
-
-    const res = await fetch(`${baseUrl}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(bodyObj),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.message || data.error || `HTTP ${res.status}`);
-      err.status = res.status;
-      throw err;
-    }
-    return data;
-  }
-
   function showAuthError(bannerId, err) {
-    if (err.code === "NO_TOKEN" || err.status === 401) {
+    const msg = String(err?.message || "Server error");
+    const status = Number(err?.status || 0);
+    if (err?.code === "NO_TOKEN" || status === 401 || /\b401\b/.test(msg)) {
       setBanner(
         bannerId,
         "error",
@@ -129,30 +109,46 @@
         ?.addEventListener("click", openLoginModal);
       return;
     }
-    if (err.status === 403) {
+    if (status === 403 || /\b403\b|forbidden|access denied/i.test(msg)) {
       setBanner(
         bannerId,
         "error",
-        "Access denied: only OFFICER or ADMIN accounts can send alerts.",
+        "Access denied: only authorized OFFICER or ADMIN accounts can send alerts.",
       );
       return;
     }
-    setBanner(
-      bannerId,
-      "error",
-      `Request failed: ${escapeHtml(err.message || "Server error")}`,
-    );
+    setBanner(bannerId, "error", `Request failed: ${escapeHtml(msg)}`);
+  }
+
+  function restoreBroadcastButtonState(btn, originalText) {
+    if (!btn) return;
+    btn.textContent = originalText;
+    // Defer re-enablement to ROLE_UI so ownership/role locks are never overwritten
+    if (
+      typeof root.EarlyAlertApp?.ROLE_UI?.syncDispatchOwnership === "function"
+    ) {
+      root.EarlyAlertApp.ROLE_UI.syncDispatchOwnership(
+        byId("disp-disaster-id")?.value,
+      );
+    } else {
+      const role = getRole();
+      btn.disabled = role !== "OFFICER" && role !== "ADMIN";
+    }
   }
 
   async function handleBroadcastAlert() {
     setBanner("alert-status-banner", "", "");
 
+    const role = getRole();
+    if (!getUser() || (role !== "OFFICER" && role !== "ADMIN")) {
+      showAuthError("alert-status-banner", { code: "NO_TOKEN" });
+      return;
+    }
+
     const disasterId = Number(byId("disp-disaster-id")?.value);
     const alertMessage = (byId("alert-message")?.value || "").trim();
     const safetyInstructions = (byId("alert-safety")?.value || "").trim();
     const rawRadius = Number(byId("alert-radius")?.value);
-    const radiusKm =
-      Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 15;
     const channel = String(byId("alert-channel")?.value || "ALL").toUpperCase();
 
     if (!Number.isInteger(disasterId) || disasterId < 1) {
@@ -172,15 +168,31 @@
       byId("alert-message")?.focus();
       return;
     }
-
-    const { simulatorEnabled } = getApiConfig();
-    if (simulatorEnabled) {
+    if (!Number.isFinite(rawRadius) || rawRadius < 1 || rawRadius > 500) {
       setBanner(
         "alert-status-banner",
-        "info",
-        `<strong>Demo Simulator:</strong> Simulated ${escapeHtml(channel)} alert for Disaster #${disasterId} (${radiusKm} km). Turn Demo Simulator OFF to save in MySQL and trigger real backend notifications.`,
+        "error",
+        "Enter a valid alert radius between 1 and 500 km.",
       );
-      notify(`Simulated ${channel} alert for Disaster #${disasterId}.`, "info");
+      byId("alert-radius")?.focus();
+      return;
+    }
+    if (!VALID_ALERT_CHANNELS.includes(channel)) {
+      setBanner(
+        "alert-status-banner",
+        "error",
+        "Select a valid alert channel (ALL, SMS, EMAIL, or IN_APP).",
+      );
+      return;
+    }
+
+    const svc = root.EarlyAlertApp?.SERVICE;
+    if (!svc?.broadcastAlert) {
+      setBanner(
+        "alert-status-banner",
+        "error",
+        "API module (js/api.js) is missing broadcastAlert().",
+      );
       return;
     }
 
@@ -192,13 +204,26 @@
     }
 
     try {
-      const data = await postWithJwt("/alerts", {
+      const data = await svc.broadcastAlert({
         disaster_id: disasterId,
         alert_message: alertMessage,
         safety_instructions: safetyInstructions || null,
         channel,
-        radius_km: radiusKm,
+        radius_km: rawRadius,
       });
+
+      if (data.simulated) {
+        setBanner(
+          "alert-status-banner",
+          "info",
+          `<strong>Demo Simulator:</strong> Simulated ${escapeHtml(channel)} alert for Disaster #${escapeHtml(disasterId)} (${escapeHtml(rawRadius)} km). Turn Demo Simulator OFF to save in MySQL and trigger real backend notifications.`,
+        );
+        notify(
+          `Simulated ${channel} alert for Disaster #${disasterId}.`,
+          "info",
+        );
+        return;
+      }
 
       let deliveryHtml = "";
       if (data.delivery) {
@@ -206,8 +231,8 @@
         const modeTag = d.dry_run ? "DRY_RUN" : "LIVE";
         deliveryHtml =
           `<div class="alert-delivery-line">` +
-          `[${modeTag}] SMS: ${d.sms?.sent ?? 0}/${d.sms?.attempted ?? 0} sent (${d.sms?.failed ?? 0} failed) · ` +
-          `Email: ${d.email?.sent ?? 0}/${d.email?.attempted ?? 0} sent (${d.email?.failed ?? 0} failed)` +
+          `[${escapeHtml(modeTag)}] SMS: ${escapeHtml(d.sms?.sent ?? 0)}/${escapeHtml(d.sms?.attempted ?? 0)} sent (${escapeHtml(d.sms?.failed ?? 0)} failed) · ` +
+          `Email: ${escapeHtml(d.email?.sent ?? 0)}/${escapeHtml(d.email?.attempted ?? 0)} sent (${escapeHtml(d.email?.failed ?? 0)} failed)` +
           `</div>`;
       } else if (channel === "IN_APP") {
         deliveryHtml =
@@ -217,16 +242,13 @@
       setBanner(
         "alert-status-banner",
         "success",
-        `Alert <strong>#${escapeHtml(data.alert_id)}</strong> created (${escapeHtml(data.channel || channel)}, ${escapeHtml(data.radius_km || radiusKm)} km).${deliveryHtml}`,
+        `Alert <strong>#${escapeHtml(data.alert_id)}</strong> created (${escapeHtml(data.channel || channel)}, ${escapeHtml(data.radius_km || rawRadius)} km).${deliveryHtml}`,
       );
       notify(`Alert #${data.alert_id} broadcast (${channel}).`, "success");
     } catch (err) {
       showAuthError("alert-status-banner", err);
     } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = originalText;
-      }
+      restoreBroadcastButtonState(btn, originalText);
     }
   }
 
@@ -238,8 +260,27 @@
     setBanner("alert-status-banner", "", "");
   }
 
+  function clearTestNotifyForm() {
+    if (byId("test-notify-phone")) byId("test-notify-phone").value = "";
+    if (byId("test-notify-email")) byId("test-notify-email").value = "";
+    if (byId("test-notify-message")) byId("test-notify-message").value = "";
+    setBanner("test-notify-banner", "", "");
+  }
+
+  function clearAll() {
+    clearAlertForm();
+    clearTestNotifyForm();
+    renderModeBadge();
+  }
+
   async function handleTestNotification() {
     setBanner("test-notify-banner", "", "");
+
+    const role = getRole();
+    if (!getUser() || role !== "ADMIN") {
+      showAuthError("test-notify-banner", { status: getUser() ? 403 : 401 });
+      return;
+    }
 
     const channel = String(
       byId("test-notify-channel")?.value || "ALL",
@@ -248,37 +289,63 @@
     const email = (byId("test-notify-email")?.value || "").trim();
     const message = (byId("test-notify-message")?.value || "").trim();
 
-    if (channel === "SMS" && !phone) {
+    if (!VALID_TEST_CHANNELS.includes(channel)) {
       setBanner(
         "test-notify-banner",
         "error",
-        "Enter a phone number for SMS testing.",
+        "Select a valid test channel (ALL, SMS, or EMAIL).",
       );
       return;
     }
-    if (channel === "EMAIL" && !email) {
+    if (channel === "SMS" && !isValidPhone(phone)) {
       setBanner(
         "test-notify-banner",
         "error",
-        "Enter an email address for Email testing.",
+        "Enter a valid phone number (7–15 digits) for SMS testing.",
       );
       return;
     }
-    if (channel === "ALL" && !phone && !email) {
+    if (channel === "EMAIL" && !isValidEmail(email)) {
       setBanner(
         "test-notify-banner",
         "error",
-        "Enter a phone number and/or email address.",
+        "Enter a valid email address for Email testing.",
       );
       return;
+    }
+    if (channel === "ALL") {
+      if (!phone && !email) {
+        setBanner(
+          "test-notify-banner",
+          "error",
+          "Enter a phone number and/or email address.",
+        );
+        return;
+      }
+      if (phone && !isValidPhone(phone)) {
+        setBanner(
+          "test-notify-banner",
+          "error",
+          "Enter a valid phone number (7–15 digits).",
+        );
+        return;
+      }
+      if (email && !isValidEmail(email)) {
+        setBanner(
+          "test-notify-banner",
+          "error",
+          "Enter a valid email address.",
+        );
+        return;
+      }
     }
 
-    const { simulatorEnabled } = getApiConfig();
-    if (simulatorEnabled) {
+    const svc = root.EarlyAlertApp?.SERVICE;
+    if (!svc?.sendTestNotification) {
       setBanner(
         "test-notify-banner",
-        "info",
-        `<strong>Demo Simulator:</strong> Would test ${escapeHtml(channel)} notification. Turn Demo Simulator OFF to call /api/alerts/test-notification.`,
+        "error",
+        "API module (js/api.js) is missing sendTestNotification().",
       );
       return;
     }
@@ -291,21 +358,31 @@
     }
 
     try {
-      const payload = { channel };
-      if (phone) payload.phone = phone;
-      if (email) payload.email = email;
-      if (message) payload.message = message;
+      const data = await svc.sendTestNotification({
+        channel,
+        phone,
+        email,
+        message,
+      });
 
-      const data = await postWithJwt("/alerts/test-notification", payload);
+      if (data.simulated) {
+        setBanner(
+          "test-notify-banner",
+          "info",
+          `<strong>Demo Simulator:</strong> Would test ${escapeHtml(channel)} notification. Turn Demo Simulator OFF to call /api/alerts/test-notification.`,
+        );
+        return;
+      }
+
       const parts = [];
       if (data.result?.sms) {
         parts.push(
-          `SMS: ${escapeHtml(data.result.sms.status)} (${escapeHtml(data.result.sms.provider)})`,
+          `SMS: ${escapeHtml(data.result.sms.status || "UNKNOWN")} (${escapeHtml(data.result.sms.provider || "—")})`,
         );
       }
       if (data.result?.email) {
         parts.push(
-          `Email: ${escapeHtml(data.result.email.status)} (${escapeHtml(data.result.email.provider)})`,
+          `Email: ${escapeHtml(data.result.email.status || "UNKNOWN")} (${escapeHtml(data.result.email.provider || "—")})`,
         );
       }
 
@@ -338,6 +415,7 @@
       handleTestNotification,
     );
 
+    // Keep Live API / Demo Simulator badge synced when drawer opens or settings change
     document
       .querySelectorAll(
         '[data-drawer="dispatch"], [data-tab="dispatch"], #btn-save-api-cfg, #btn-reset-api-cfg, #mode-pill',
@@ -346,6 +424,14 @@
         el.addEventListener("click", () => setTimeout(renderModeBadge, 50));
       });
   }
+
+  root.EarlyAlertApp = root.EarlyAlertApp || {};
+  root.EarlyAlertApp.ALERTS = {
+    renderModeBadge,
+    clearAlertForm,
+    clearTestNotifyForm,
+    clearAll,
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
