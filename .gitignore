@@ -20,3 +20,5 @@ Thumbs.db
 .vscode/
 dmeas-backend/test-notify.js
 dmeas-backend/test_api.http
+
+dmeas_db.sql
