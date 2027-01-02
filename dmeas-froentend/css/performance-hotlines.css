@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DMEAS Crisp Performance Overrides & Always-Visible Emergency Hotlines Bar
+   DMEAS Crisp Performance Overrides & High-Visibility Emergency Hotlines Bar
    Loaded last in <head> so layout/components/mobile stay easy to revert.
    ========================================================================== */
 
@@ -37,130 +37,193 @@ body {
   box-shadow: none !important;
 }
 
-/* --------------------------------------------------------------------------
-   Emergency Hotlines Bar (visible to Guests, Civilians, Officers & Admins)
-   -------------------------------------------------------------------------- */
-.hotlines-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 7px 16px;
-  background: #0b1322;
-  border-bottom: 1px solid #1e2d45;
-  position: relative;
-  z-index: 25;
-  font-size: 12px;
-  line-height: 1.2;
-}
-
-.hotlines-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-size: 11px;
-  color: #fca5a5;
-  margin-right: 4px;
-  white-space: nowrap;
-}
-
-.hotlines-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-}
-
-.hotline-item {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid #24354f;
-  border-radius: 6px;
-  background: #101b2e;
-  overflow: hidden;
-}
-
-.hotline-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  color: #e6edf7;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.hotline-chip:hover {
-  background: #182740;
-}
-
-.hotline-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #38bdf8;
-}
-
-.hotline-item[data-type="POLICE"] .hotline-dot { background: #38bdf8; }
-.hotline-item[data-type="FIRE_RESCUE"] .hotline-dot { background: #fb7185; }
-.hotline-item[data-type="DMC"] .hotline-dot { background: #fbbf24; }
-.hotline-item[data-type="HOSPITAL"] .hotline-dot { background: #34d399; }
-
-.hotline-num {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-weight: 700;
-  font-size: 12.5px;
-  color: #ffffff;
-}
-
-.hotline-name {
-  color: #9fb0c8;
-  font-size: 11.5px;
-}
-
-.hotline-copy-btn {
-  appearance: none;
-  border: 0;
-  border-left: 1px solid #24354f;
-  background: transparent;
-  color: #8fa3bf;
-  padding: 0 7px;
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.hotline-copy-btn:hover {
-  background: #1c2e4a;
-  color: #ffffff;
-}
-
-.hotline-copy-btn.is-copied {
-  color: #34d399;
-}
-
-@media (max-width: 768px) {
-  .hotlines-bar {
-    padding: 6px 10px;
-    gap: 6px;
-  }
-  .hotline-name {
-    display: none;
-  }
-}
 /* Keep sticky header crisp and opaque without backdrop-filter blur */
 .topbar {
   background: #060a14 !important;
 }
 
-/* Align desktop side padding with .topbar (26px) while keeping mobile compact */
-@media (min-width: 769px) {
+/* --------------------------------------------------------------------------
+   High-Visibility Emergency Hotlines Bar (all roles, zero blur/glow)
+   -------------------------------------------------------------------------- */
+.hotlines-bar,
+.hotlines-bar * {
+  box-sizing: border-box;
+}
+
+.hotlines-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 10px 26px;
+  background: #0e1628;
+  border-top: 1px solid #24354f;
+  border-bottom: 2px solid #dc2626;
+  position: relative;
+  z-index: 25;
+}
+
+.hotlines-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #b91c1c;
+  border: 1px solid #ef4444;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hotlines-list {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hotline-item {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid #2a3e5c;
+  border-left: 5px solid #38bdf8;
+  border-radius: 7px;
+  background: #102033;
+  overflow: hidden;
+}
+
+.hotline-item[data-type="POLICE"] {
+  border: 1px solid #1e4b73;
+  border-left: 5px solid #38bdf8;
+  background: #0d2136;
+}
+
+.hotline-item[data-type="FIRE_RESCUE"] {
+  border: 1px solid #6b2337;
+  border-left: 5px solid #f43f5e;
+  background: #2a121b;
+}
+
+.hotline-item[data-type="DMC"] {
+  border: 1px solid #634d18;
+  border-left: 5px solid #fbbf24;
+  background: #261e0c;
+}
+
+.hotline-item[data-type="HOSPITAL"] {
+  border: 1px solid #1d5746;
+  border-left: 5px solid #34d399;
+  background: #0d261f;
+}
+
+.hotline-chip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 14px;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.hotline-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hotline-chip:focus-visible,
+.hotline-copy-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+/* Color coding is handled by the 5px left border stripe */
+.hotline-dot {
+  display: none;
+}
+
+.hotline-num {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.hotline-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.hotline-copy-btn {
+  appearance: none;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  color: #f1f5f9;
+  padding: 0 14px;
+  min-width: 58px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hotline-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.hotline-copy-btn.is-copied {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+@media (max-width: 1024px) {
   .hotlines-bar {
-    padding-left: 26px;
-    padding-right: 26px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hotlines-label {
+    align-self: flex-start;
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+  .hotlines-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .hotlines-bar {
+    padding: 8px 12px;
+  }
+  .hotline-chip {
+    padding: 7px 10px;
+  }
+  .hotline-num {
+    font-size: 19px;
+  }
+  .hotline-name {
+    font-size: 12px;
+  }
+  .hotline-copy-btn {
+    padding: 0 10px;
+    min-width: 48px;
+    font-size: 11px;
   }
 }
