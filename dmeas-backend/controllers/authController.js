@@ -74,10 +74,14 @@ const login = async (req, res) => {
         .json({ message: "Please provide email and password" });
     }
 
-    // ------ Find user by email ------
-    const [users] = await pool.query("SELECT * FROM users WHERE email = ?", [
-      email,
-    ]);
+    // ------ Find user by email (include department details if linked) ------
+    const [users] = await pool.query(
+      `SELECT u.*, a.agency_name, a.agency_type
+       FROM users u
+       LEFT JOIN agencies a ON u.agency_id = a.agency_id
+       WHERE u.email = ?`,
+      [email],
+    );
     if (users.length === 0) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
@@ -92,7 +96,13 @@ const login = async (req, res) => {
 
     // ------ Create JWT token valid for 1 day ------
     const token = jwt.sign(
-      { user_id: user.user_id, email: user.email, role: user.role },
+      {
+        user_id: user.user_id,
+        email: user.email,
+        role: user.role,
+        agency_id: user.agency_id || null,
+        agency_type: user.agency_type || null,
+      },
       process.env.JWT_SECRET,
       { expiresIn: "1d" },
     );
@@ -106,6 +116,9 @@ const login = async (req, res) => {
         email: user.email,
         role: user.role,
         district: user.district,
+        agency_id: user.agency_id || null,
+        agency_name: user.agency_name || null,
+        agency_type: user.agency_type || null,
       },
     });
   } catch (error) {
@@ -118,7 +131,12 @@ const login = async (req, res) => {
 const getProfile = async (req, res) => {
   try {
     const [users] = await pool.query(
-      "SELECT user_id, full_name, email, phone_number, role, district, latitude, longitude, created_at FROM users WHERE user_id = ?",
+      `SELECT u.user_id, u.full_name, u.email, u.phone_number, u.role, u.district,
+              u.agency_id, a.agency_name, a.agency_type,
+              u.latitude, u.longitude, u.created_at
+       FROM users u
+       LEFT JOIN agencies a ON u.agency_id = a.agency_id
+       WHERE u.user_id = ?`,
       [req.user.user_id],
     );
 

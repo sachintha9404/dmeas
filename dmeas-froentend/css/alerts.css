@@ -56,7 +56,7 @@
 }
 
 .alert-mode-badge.is-sim {
-  color: var(--warn-text);
+  color: #fcd34d;
   background: rgba(245, 158, 11, 0.12);
   border-color: rgba(245, 158, 11, 0.32);
 }
@@ -122,19 +122,19 @@
 }
 
 .alert-banner.success {
-  color: var(--ok-text);
+  color: #a7f3d0;
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.36);
 }
 
 .alert-banner.error {
-  color: var(--bad-text);
+  color: #fecdd3;
   background: rgba(244, 63, 94, 0.14);
   border-color: rgba(244, 63, 94, 0.38);
 }
 
 .alert-banner.info {
-  color: var(--info-text);
+  color: #bae6fd;
   background: rgba(56, 189, 248, 0.12);
   border-color: rgba(56, 189, 248, 0.32);
 }

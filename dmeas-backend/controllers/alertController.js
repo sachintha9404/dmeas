@@ -50,9 +50,9 @@ const createAlert = async (req, res) => {
     const effectiveRadius =
       Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 5.0;
 
-    // Fetch disaster details and coordinates before inserting the alert
+    // ------ Fetch disaster details and coordinates before inserting the alert ------
     const [disasters] = await pool.query(
-      `SELECT title, severity, location_name, latitude, longitude
+      `SELECT title, severity, location_name, latitude, longitude, assigned_officer_id
        FROM disasters
        WHERE disaster_id = ?
        LIMIT 1`,
@@ -64,6 +64,17 @@ const createAlert = async (req, res) => {
     }
 
     const d = disasters[0];
+
+    if (
+      req.user.role !== "ADMIN" &&
+      Number(d.assigned_officer_id) !== Number(req.user.user_id)
+    ) {
+      return res.status(403).json({
+        message:
+          "Only the assigned officer or an admin can broadcast alerts for this incident",
+      });
+    }
+
     const disasterLat = toValidCoord(d.latitude);
     const disasterLon = toValidCoord(d.longitude);
 
@@ -89,7 +100,7 @@ const createAlert = async (req, res) => {
         geofenceNote =
           "Disaster has no saved latitude/longitude; SMS and email were skipped.";
       } else {
-        // Select only users within effectiveRadius (km) using Haversine formula
+        // ------ Select only users within effectiveRadius (km) using Haversine formula ------
         const [recipients] = await pool.query(
           `SELECT
              user_id,

@@ -18,6 +18,7 @@ const alertRoutes = require("./routes/alertRoutes");
 const weatherRoutes = require("./routes/weatherRoutes");
 const messageRoutes = require("./routes/messageRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
@@ -34,6 +35,7 @@ app.use("/api/alerts", alertRoutes);
 app.use("/api/weather", weatherRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/analytics", analyticsRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Health check
 app.get("/", (_req, res) => {

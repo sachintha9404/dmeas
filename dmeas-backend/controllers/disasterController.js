@@ -3,10 +3,22 @@ const {
   isCloudinaryConfigured,
   uploadFileToCloudinary,
 } = require("../config/cloudinary");
-
 const pool = require("../config/db");
+const { findOfficerForCategory } = require("../utils/departmentRouting");
 
-// -------------------------------------------------------------------------- 1. Report a New Disaster (Civilians & Officers) --------------------------------------------------------------------------
+const VALID_STATUSES = [
+  "REPORTED",
+  "UNDER_INVESTIGATION",
+  "DISPATCHED",
+  "AREA_EVACUATED",
+  "UNDER_CONTROL",
+  "CLOSED",
+];
+
+const isStaffRole = (user) =>
+  Boolean(user && ["OFFICER", "RESPONDER", "ADMIN"].includes(user.role));
+
+// -------------------------------------------------------------------------- 1. Report a New Disaster (auto-assigns to 1 department OFFICER) --------------------------------------------------------------------------
 const reportDisaster = async (req, res) => {
   try {
     const {
@@ -19,7 +31,7 @@ const reportDisaster = async (req, res) => {
       longitude,
       weather_snapshot,
     } = req.body;
-    const reported_by = req.user.user_id; // ------ From JWT token ------
+    const reported_by = req.user.user_id;
 
     if (
       !title ||
@@ -38,7 +50,9 @@ const reportDisaster = async (req, res) => {
         .json({ message: "Please fill in all required disaster fields" });
     }
 
-    // ------ Upload to Cloudinary if configured, else keep local /uploads path ------
+    const normalizedCategory = String(category).trim().toUpperCase();
+    const normalizedSeverity = String(severity).trim().toUpperCase();
+
     let media_url = null;
     if (req.file) {
       if (isCloudinaryConfigured) {
@@ -53,16 +67,23 @@ const reportDisaster = async (req, res) => {
       }
     }
 
-    // ------ Insert disaster into MySQL ------
+    // ------ Auto-route disaster to 1 officer from the responsible department ------
+    const assignedOfficer = await findOfficerForCategory(
+      normalizedCategory,
+      location_name,
+    );
+    const assignedOfficerId = assignedOfficer ? assignedOfficer.user_id : null;
+
     const [result] = await pool.query(
-      `INSERT INTO disasters 
-            (reported_by, title, category, severity, description, location_name, latitude, longitude, weather_snapshot, media_url) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO disasters
+        (reported_by, assigned_officer_id, title, category, severity, description, location_name, latitude, longitude, weather_snapshot, media_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         reported_by,
+        assignedOfficerId,
         title,
-        category,
-        severity,
+        normalizedCategory,
+        normalizedSeverity,
         description || null,
         location_name,
         latitude,
@@ -73,34 +94,62 @@ const reportDisaster = async (req, res) => {
     );
 
     const disasterId = result.insertId;
+    const initialRemark = assignedOfficer
+      ? `Initial disaster report submitted. Auto-assigned to ${assignedOfficer.full_name} (${assignedOfficer.agency_name}).`
+      : "Initial disaster report submitted. Pending officer assignment.";
 
-    // ------ Also record the initial 'REPORTED' status in status_logs ------
     await pool.query(
-      `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks) VALUES (?, ?, NULL, 'REPORTED', ?)`,
-      [disasterId, reported_by, "Initial disaster report submitted"],
+      `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks)
+       VALUES (?, ?, NULL, 'REPORTED', ?)`,
+      [disasterId, reported_by, initialRemark],
     );
 
-    res.status(201).json({
-      message: "Disaster reported successfully",
+    return res.status(201).json({
+      message: assignedOfficer
+        ? `Disaster reported and assigned to ${assignedOfficer.full_name} (${assignedOfficer.agency_name})`
+        : "Disaster reported (pending officer assignment)",
       disaster_id: disasterId,
       media_url,
+      assigned_officer_id: assignedOfficerId,
+      assigned_officer: assignedOfficer
+        ? {
+            user_id: assignedOfficer.user_id,
+            full_name: assignedOfficer.full_name,
+            agency_id: assignedOfficer.agency_id,
+            agency_name: assignedOfficer.agency_name,
+            agency_type: assignedOfficer.agency_type,
+          }
+        : null,
     });
   } catch (error) {
     console.error("Report Disaster Error:", error);
-    res.status(500).json({ message: "Server error while reporting disaster" });
+    return res
+      .status(500)
+      .json({ message: "Server error while reporting disaster" });
   }
 };
 
-// -------------------------------------------------------------------------- 2. Get All Disasters (Optional filter by status or category) --------------------------------------------------------------------------
+// -------------------------------------------------------------------------- 2. Get Disasters (public feed keeps map working; sensitive fields restricted to staff) ------------------------------------------------------------------
 const getAllDisasters = async (req, res) => {
   try {
-    const { status, category } = req.query;
+    const { status, category, scope } = req.query;
+    const staff = isStaffRole(req.user);
+
     let query = `
-            SELECT d.*, u.full_name AS reporter_name, u.phone_number AS reporter_phone 
-            FROM disasters d
-            JOIN users u ON d.reported_by = u.user_id
-            WHERE 1=1
-        `;
+      SELECT
+        d.*,
+        u.full_name AS reporter_name,
+        ${staff ? "u.phone_number AS reporter_phone," : "NULL AS reporter_phone,"}
+        ao.full_name AS assigned_officer_name,
+        aa.agency_id AS assigned_agency_id,
+        aa.agency_name AS assigned_agency_name,
+        aa.agency_type AS assigned_agency_type
+      FROM disasters d
+      JOIN users u ON d.reported_by = u.user_id
+      LEFT JOIN users ao ON d.assigned_officer_id = ao.user_id
+      LEFT JOIN agencies aa ON ao.agency_id = aa.agency_id
+      WHERE 1=1
+    `;
     const params = [];
 
     if (status) {
@@ -111,31 +160,49 @@ const getAllDisasters = async (req, res) => {
       query += " AND d.category = ?";
       params.push(category);
     }
+    if (scope === "mine" && req.user) {
+      query += " AND d.reported_by = ?";
+      params.push(req.user.user_id);
+    }
+    if (scope === "assigned" && req.user) {
+      query += " AND d.assigned_officer_id = ?";
+      params.push(req.user.user_id);
+    }
 
     query += " ORDER BY d.reported_at DESC";
 
     const [disasters] = await pool.query(query, params);
-
     if (disasters.length === 0) {
       return res.status(200).json([]);
     }
 
     const ids = disasters.map((d) => d.disaster_id);
 
-    const [dispatches] = await pool.query(
-      `SELECT
-          dp.dispatch_id,
-          dp.disaster_id,
-          dp.agency_id,
-          dp.assigned_by,
-          dp.team_notes AS notes,
-          dp.dispatched_at AS created_at,
-          CONCAT('Agency #', dp.agency_id) AS agency_name
-       FROM dispatches dp
-       WHERE dp.disaster_id IN (?)
-       ORDER BY dp.dispatched_at DESC`,
-      [ids],
-    );
+    // ------ Only load agency dispatches for staff roles (never sent to civilians/guests) ------
+    const dispatchMap = {};
+    if (staff) {
+      const [dispatches] = await pool.query(
+        `SELECT
+            dp.dispatch_id,
+            dp.disaster_id,
+            dp.agency_id,
+            dp.assigned_by,
+            dp.team_notes AS notes,
+            dp.dispatched_at AS created_at,
+            COALESCE(a.agency_name, CONCAT('Agency #', dp.agency_id)) AS agency_name,
+            a.agency_type
+         FROM dispatches dp
+         LEFT JOIN agencies a ON dp.agency_id = a.agency_id
+         WHERE dp.disaster_id IN (?)
+         ORDER BY dp.dispatched_at DESC`,
+        [ids],
+      );
+
+      for (const dp of dispatches) {
+        if (!dispatchMap[dp.disaster_id]) dispatchMap[dp.disaster_id] = [];
+        dispatchMap[dp.disaster_id].push(dp);
+      }
+    }
 
     const [logs] = await pool.query(
       `SELECT
@@ -154,12 +221,6 @@ const getAllDisasters = async (req, res) => {
       [ids],
     );
 
-    const dispatchMap = {};
-    for (const dp of dispatches) {
-      if (!dispatchMap[dp.disaster_id]) dispatchMap[dp.disaster_id] = [];
-      dispatchMap[dp.disaster_id].push(dp);
-    }
-
     const logMap = {};
     for (const log of logs) {
       if (!logMap[log.disaster_id]) logMap[log.disaster_id] = [];
@@ -172,23 +233,33 @@ const getAllDisasters = async (req, res) => {
       status_logs: logMap[d.disaster_id] || [],
     }));
 
-    res.status(200).json(enriched);
+    return res.status(200).json(enriched);
   } catch (error) {
     console.error("Get Disasters Error:", error);
-    res.status(500).json({ message: "Server error fetching disasters" });
+    return res.status(500).json({ message: "Server error fetching disasters" });
   }
 };
 
-// -------------------------------------------------------------------------- 3. Get Single Disaster Details + Status History Timeline --------------------------------------------------------------------------
+// -------------------------------------------------------------------------- 3. Get Single Disaster Details + Status History Timeline ------------------------------------------------------------------
 const getDisasterById = async (req, res) => {
   try {
     const { id } = req.params;
+    const staff = isStaffRole(req.user);
 
     const [disasters] = await pool.query(
-      `SELECT d.*, u.full_name AS reporter_name 
-             FROM disasters d 
-             JOIN users u ON d.reported_by = u.user_id 
-             WHERE d.disaster_id = ?`,
+      `SELECT
+          d.*,
+          u.full_name AS reporter_name,
+          ${staff ? "u.phone_number AS reporter_phone," : "NULL AS reporter_phone,"}
+          ao.full_name AS assigned_officer_name,
+          aa.agency_id AS assigned_agency_id,
+          aa.agency_name AS assigned_agency_name,
+          aa.agency_type AS assigned_agency_type
+       FROM disasters d
+       JOIN users u ON d.reported_by = u.user_id
+       LEFT JOIN users ao ON d.assigned_officer_id = ao.user_id
+       LEFT JOIN agencies aa ON ao.agency_id = aa.agency_id
+       WHERE d.disaster_id = ?`,
       [id],
     );
 
@@ -196,77 +267,143 @@ const getDisasterById = async (req, res) => {
       return res.status(404).json({ message: "Disaster not found" });
     }
 
-    // ------ Fetch status timeline logs ------
     const [logs] = await pool.query(
-      `SELECT sl.*, u.full_name AS updated_by_name, u.role 
-             FROM status_logs sl 
-             JOIN users u ON sl.updated_by = u.user_id 
-             WHERE sl.disaster_id = ? 
-             ORDER BY sl.updated_at ASC`,
+      `SELECT sl.*, u.full_name AS updated_by_name, u.role
+       FROM status_logs sl
+       JOIN users u ON sl.updated_by = u.user_id
+       WHERE sl.disaster_id = ?
+       ORDER BY sl.updated_at ASC`,
       [id],
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       disaster: disasters[0],
       status_history: logs,
     });
   } catch (error) {
     console.error("Get Disaster By ID Error:", error);
-    res.status(500).json({ message: "Server error fetching disaster details" });
+    return res
+      .status(500)
+      .json({ message: "Server error fetching disaster details" });
   }
 };
 
-// -------------------------------------------------------------------------- 4. Update Live Disaster Status (Authorized Officers/Responders/Admins Only) --------------------------------------------------------------------------
+// -------------------------------------------------------------------------- 4. Update Disaster Status (assigned OFFICER or ADMIN only) ------------------------------------------------------------------
 const updateDisasterStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { new_status, remarks } = req.body;
     const updated_by = req.user.user_id;
 
-    const validStatuses = [
-      "REPORTED",
-      "UNDER_INVESTIGATION",
-      "DISPATCHED",
-      "AREA_EVACUATED",
-      "UNDER_CONTROL",
-      "CLOSED",
-    ];
-    if (!validStatuses.includes(new_status)) {
+    if (!VALID_STATUSES.includes(new_status)) {
       return res.status(400).json({ message: "Invalid status value" });
     }
 
-    // ------ Check current status first ------
     const [existing] = await pool.query(
-      "SELECT current_status FROM disasters WHERE disaster_id = ?",
+      "SELECT current_status, assigned_officer_id FROM disasters WHERE disaster_id = ?",
       [id],
     );
     if (existing.length === 0) {
       return res.status(404).json({ message: "Disaster not found" });
     }
 
+    if (
+      req.user.role !== "ADMIN" &&
+      Number(existing[0].assigned_officer_id) !== Number(req.user.user_id)
+    ) {
+      return res.status(403).json({
+        message:
+          "Only the assigned officer or an admin can update this incident",
+      });
+    }
+
     const old_status = existing[0].current_status;
 
-    // ------ Update main disasters table ------
     await pool.query(
       "UPDATE disasters SET current_status = ? WHERE disaster_id = ?",
       [new_status, id],
     );
 
-    // ------ Insert audit entry into status_logs ------
     await pool.query(
-      `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks) 
-             VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks)
+       VALUES (?, ?, ?, ?, ?)`,
       [id, updated_by, old_status, new_status, remarks || null],
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       message: `Disaster status updated from ${old_status} to ${new_status}`,
       old_status,
       new_status,
     });
   } catch (error) {
     console.error("Update Status Error:", error);
-    res.status(500).json({ message: "Server error updating disaster status" });
+    return res
+      .status(500)
+      .json({ message: "Server error updating disaster status" });
+  }
+};
+
+// -------------------------------------------------------------------------- 5. Manually Assign / Reassign a Disaster to 1 Officer (ADMIN only) ------------------------------------------------------------------
+const assignOfficer = async (req, res) => {
+  try {
+    const disasterId = Number(req.params.id);
+    const officerId = Number(req.body.officer_id);
+    const remarks = String(req.body.remarks || "").trim();
+
+    if (!Number.isInteger(disasterId) || disasterId <= 0) {
+      return res.status(400).json({ message: "Invalid disaster ID" });
+    }
+    if (!Number.isInteger(officerId) || officerId <= 0) {
+      return res.status(400).json({ message: "Valid officer_id is required" });
+    }
+
+    const [disasterRows] = await pool.query(
+      "SELECT current_status FROM disasters WHERE disaster_id = ?",
+      [disasterId],
+    );
+    if (disasterRows.length === 0) {
+      return res.status(404).json({ message: "Disaster not found" });
+    }
+
+    const [officerRows] = await pool.query(
+      `SELECT u.user_id, u.full_name, u.agency_id, a.agency_name, a.agency_type
+       FROM users u
+       LEFT JOIN agencies a ON u.agency_id = a.agency_id
+       WHERE u.user_id = ? AND u.role = 'OFFICER'`,
+      [officerId],
+    );
+    if (officerRows.length === 0) {
+      return res.status(404).json({ message: "Officer account not found" });
+    }
+
+    const officer = officerRows[0];
+    const currentStatus = disasterRows[0].current_status;
+
+    await pool.query(
+      "UPDATE disasters SET assigned_officer_id = ? WHERE disaster_id = ?",
+      [officerId, disasterId],
+    );
+
+    const logNote = `Assigned to ${officer.full_name}${officer.agency_name ? ` (${officer.agency_name})` : ""}${remarks ? ` — ${remarks}` : ""}`;
+
+    await pool.query(
+      `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks)
+       VALUES (?, ?, ?, ?, ?)`,
+      [disasterId, req.user.user_id, currentStatus, currentStatus, logNote],
+    );
+
+    return res.status(200).json({
+      message: logNote,
+      disaster_id: disasterId,
+      assigned_officer_id: officer.user_id,
+      assigned_officer_name: officer.full_name,
+      assigned_agency_id: officer.agency_id,
+      assigned_agency_name: officer.agency_name,
+      assigned_agency_type: officer.agency_type,
+    });
+  } catch (error) {
+    console.error("Assign Officer Error:", error);
+    return res.status(500).json({ message: "Server error assigning officer" });
   }
 };
 
@@ -275,4 +412,5 @@ module.exports = {
   getAllDisasters,
   getDisasterById,
   updateDisasterStatus,
+  assignOfficer,
 };

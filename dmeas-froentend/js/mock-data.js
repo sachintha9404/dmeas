@@ -446,7 +446,7 @@
       dispatches: [
         {
           id: "DSP-402",
-          agency_id: 3,
+          agency_id: 1,
           agency_name: "Disaster Management Centre (DMC)",
           notes: "Stage 2 flood barriers & alert divisional secretariats.",
           dispatched_by: "Kavindu Rathnayake",
@@ -508,8 +508,8 @@
       dispatches: [
         {
           id: "DSP-398",
-          agency_id: 1,
-          agency_name: "Sri Lanka Police Emergency",
+          agency_id: 2,
+          agency_name: "Sri Lanka Police",
           notes:
             "Close old bridge road and divert traffic to New Kelani Bridge.",
           dispatched_by: "Kavindu Rathnayake",
@@ -581,8 +581,8 @@
   };
 
   const DEMO_OPERATOR = {
-    full_name: "Demo Officer",
-    email: "demo@dmeas.lk",
+    full_name: "Kavindu Rathnayake",
+    email: "kavindu@dmeas.lk",
     role: "OFFICER",
     token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dmeas_demo_session.local",
   };

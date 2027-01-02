@@ -1,58 +1,75 @@
 const express = require("express");
 const router = express.Router();
 const upload = require("../config/multerConfig");
-const { verifyToken, authorizeRoles } = require("../middleware/authMiddleware");
+const {
+  verifyToken,
+  optionalVerifyToken,
+  authorizeRoles,
+} = require("../middleware/authMiddleware");
 const {
   reportDisaster,
   getAllDisasters,
   getDisasterById,
   updateDisasterStatus,
+  assignOfficer,
 } = require("../controllers/disasterController");
 const db = require("../config/db");
 
-// ------ Public routes (anyone can view live disaster feed & map pins) ------
-router.get("/", getAllDisasters);
-router.get("/:id", getDisasterById);
+// ------ Public feed & details (optional auth strips private fields for guests/civilians) ------
+router.get("/", optionalVerifyToken, getAllDisasters);
+router.get("/:id", optionalVerifyToken, getDisasterById);
 
-// ------ Protected route: Any logged-in user can report a disaster (with optional 'media' file) ------
+// ------ Report a Disaster ------
 router.post("/", verifyToken, upload.single("media"), reportDisaster);
 
-// ------ Restricted route: Only OFFICER, RESPONDER, or ADMIN can update disaster status ------
+// ------ Update Disaster Status ------
 router.patch(
   "/:id/status",
   verifyToken,
-  authorizeRoles("OFFICER", "RESPONDER", "ADMIN"),
+  authorizeRoles("OFFICER", "ADMIN"),
   updateDisasterStatus,
 );
 
-// DELETE /api/disasters/:id
-router.delete("/:id", async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Invalid disaster ID." });
+// ------ Manually Assign / Reassign a Disaster ------
+router.patch(
+  "/:id/assign",
+  verifyToken,
+  authorizeRoles("ADMIN"),
+  assignOfficer,
+);
+
+// ------ Locked down: ADMIN only ------
+router.delete(
+  "/:id",
+  verifyToken,
+  authorizeRoles("ADMIN"),
+  async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Invalid disaster ID." });
+      }
+
+      await db.query("DELETE FROM alerts WHERE disaster_id = ?", [id]);
+      const [result] = await db.query(
+        "DELETE FROM disasters WHERE disaster_id = ?",
+        [id],
+      );
+
+      if (!result.affectedRows) {
+        return res.status(404).json({ error: `Incident #${id} not found.` });
+      }
+
+      return res.json({
+        deleted: true,
+        id,
+        message: `Warning #${id} deleted.`,
+      });
+    } catch (err) {
+      console.error("[Delete Disaster Error]", err);
+      return res.status(500).json({ error: err.message });
     }
-
-    // Clear child alerts first in case FK does not have ON DELETE CASCADE
-    await db.query("DELETE FROM alerts WHERE disaster_id = ?", [id]);
-    const [result] = await db.query(
-      "DELETE FROM disasters WHERE disaster_id = ?",
-      [id],
-    );
-
-    if (!result.affectedRows) {
-      return res.status(404).json({ error: `Incident #${id} not found.` });
-    }
-
-    return res.json({
-      deleted: true,
-      id,
-      message: `Warning #${id} deleted.`,
-    });
-  } catch (err) {
-    console.error("[Delete Disaster Error]", err);
-    return res.status(500).json({ error: err.message });
-  }
-});
+  },
+);
 
 module.exports = router;
