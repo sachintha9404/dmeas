@@ -18,8 +18,15 @@ const VALID_STATUSES = [
 const isStaffRole = (user) =>
   Boolean(user && ["OFFICER", "RESPONDER", "ADMIN"].includes(user.role));
 
+const cleanupLocalFile = (file) => {
+  if (file && file.path) {
+    fs.promises.unlink(file.path).catch(() => {});
+  }
+};
+
 // -------------------------------------------------------------------------- 1. Report a New Disaster (auto-assigns to 1 department OFFICER) --------------------------------------------------------------------------
 const reportDisaster = async (req, res) => {
+  let inserted = false;
   try {
     const {
       title,
@@ -30,7 +37,7 @@ const reportDisaster = async (req, res) => {
       latitude,
       longitude,
       weather_snapshot,
-    } = req.body;
+    } = req.body || {};
     const reported_by = req.user.user_id;
 
     if (
@@ -45,6 +52,7 @@ const reportDisaster = async (req, res) => {
       longitude === null ||
       longitude === ""
     ) {
+      cleanupLocalFile(req.file);
       return res
         .status(400)
         .json({ message: "Please fill in all required disaster fields" });
@@ -60,7 +68,7 @@ const reportDisaster = async (req, res) => {
           const uploaded = await uploadFileToCloudinary(req.file.path);
           media_url = uploaded.secure_url;
         } finally {
-          fs.promises.unlink(req.file.path).catch(() => {});
+          cleanupLocalFile(req.file);
         }
       } else {
         media_url = `/uploads/${req.file.filename}`;
@@ -81,17 +89,18 @@ const reportDisaster = async (req, res) => {
       [
         reported_by,
         assignedOfficerId,
-        title,
+        String(title).trim(),
         normalizedCategory,
         normalizedSeverity,
-        description || null,
-        location_name,
+        description ? String(description).trim() || null : null,
+        String(location_name).trim(),
         latitude,
         longitude,
         weather_snapshot || null,
         media_url,
       ],
     );
+    inserted = true;
 
     const disasterId = result.insertId;
     const initialRemark = assignedOfficer
@@ -122,6 +131,9 @@ const reportDisaster = async (req, res) => {
         : null,
     });
   } catch (error) {
+    if (!isCloudinaryConfigured && !inserted) {
+      cleanupLocalFile(req.file);
+    }
     console.error("Report Disaster Error:", error);
     return res
       .status(500)
@@ -133,7 +145,19 @@ const reportDisaster = async (req, res) => {
 const getAllDisasters = async (req, res) => {
   try {
     const { status, category, scope } = req.query;
+    const normalizedScope = String(scope || "")
+      .trim()
+      .toLowerCase();
     const staff = isStaffRole(req.user);
+
+    if (
+      (normalizedScope === "mine" || normalizedScope === "assigned") &&
+      !req.user
+    ) {
+      return res.status(401).json({
+        message: "Authentication required for filtered disaster scope",
+      });
+    }
 
     let query = `
       SELECT
@@ -154,17 +178,17 @@ const getAllDisasters = async (req, res) => {
 
     if (status) {
       query += " AND d.current_status = ?";
-      params.push(status);
+      params.push(String(status).trim().toUpperCase());
     }
     if (category) {
       query += " AND d.category = ?";
-      params.push(category);
+      params.push(String(category).trim().toUpperCase());
     }
-    if (scope === "mine" && req.user) {
+    if (normalizedScope === "mine") {
       query += " AND d.reported_by = ?";
       params.push(req.user.user_id);
     }
-    if (scope === "assigned" && req.user) {
+    if (normalizedScope === "assigned") {
       query += " AND d.assigned_officer_id = ?";
       params.push(req.user.user_id);
     }
@@ -243,7 +267,11 @@ const getAllDisasters = async (req, res) => {
 // -------------------------------------------------------------------------- 3. Get Single Disaster Details + Status History Timeline ------------------------------------------------------------------
 const getDisasterById = async (req, res) => {
   try {
-    const { id } = req.params;
+    const disasterId = Number(req.params.id);
+    if (!Number.isInteger(disasterId) || disasterId <= 0) {
+      return res.status(400).json({ message: "Invalid disaster ID" });
+    }
+
     const staff = isStaffRole(req.user);
 
     const [disasters] = await pool.query(
@@ -260,7 +288,7 @@ const getDisasterById = async (req, res) => {
        LEFT JOIN users ao ON d.assigned_officer_id = ao.user_id
        LEFT JOIN agencies aa ON ao.agency_id = aa.agency_id
        WHERE d.disaster_id = ?`,
-      [id],
+      [disasterId],
     );
 
     if (disasters.length === 0) {
@@ -268,12 +296,12 @@ const getDisasterById = async (req, res) => {
     }
 
     const [logs] = await pool.query(
-      `SELECT sl.*, u.full_name AS updated_by_name, u.role
+      `SELECT sl.*, COALESCE(u.full_name, 'System') AS updated_by_name, u.role
        FROM status_logs sl
-       JOIN users u ON sl.updated_by = u.user_id
+       LEFT JOIN users u ON sl.updated_by = u.user_id
        WHERE sl.disaster_id = ?
        ORDER BY sl.updated_at ASC`,
-      [id],
+      [disasterId],
     );
 
     return res.status(200).json({
@@ -291,26 +319,36 @@ const getDisasterById = async (req, res) => {
 // -------------------------------------------------------------------------- 4. Update Disaster Status (assigned OFFICER or ADMIN only) ------------------------------------------------------------------
 const updateDisasterStatus = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { new_status, remarks } = req.body;
+    const disasterId = Number(req.params.id);
+    if (!Number.isInteger(disasterId) || disasterId <= 0) {
+      return res.status(400).json({ message: "Invalid disaster ID" });
+    }
+
+    const { new_status, remarks } = req.body || {};
+    const normalizedStatus = String(new_status || "")
+      .trim()
+      .toUpperCase();
+    const cleanedRemarks = String(remarks || "").trim() || null;
     const updated_by = req.user.user_id;
 
-    if (!VALID_STATUSES.includes(new_status)) {
+    if (!VALID_STATUSES.includes(normalizedStatus)) {
       return res.status(400).json({ message: "Invalid status value" });
     }
 
     const [existing] = await pool.query(
       "SELECT current_status, assigned_officer_id FROM disasters WHERE disaster_id = ?",
-      [id],
+      [disasterId],
     );
     if (existing.length === 0) {
       return res.status(404).json({ message: "Disaster not found" });
     }
 
-    if (
-      req.user.role !== "ADMIN" &&
-      Number(existing[0].assigned_officer_id) !== Number(req.user.user_id)
-    ) {
+    const isAssignedOfficer =
+      existing[0].assigned_officer_id !== null &&
+      existing[0].assigned_officer_id !== undefined &&
+      Number(existing[0].assigned_officer_id) === Number(req.user.user_id);
+
+    if (req.user.role !== "ADMIN" && !isAssignedOfficer) {
       return res.status(403).json({
         message:
           "Only the assigned officer or an admin can update this incident",
@@ -321,19 +359,19 @@ const updateDisasterStatus = async (req, res) => {
 
     await pool.query(
       "UPDATE disasters SET current_status = ? WHERE disaster_id = ?",
-      [new_status, id],
+      [normalizedStatus, disasterId],
     );
 
     await pool.query(
       `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks)
        VALUES (?, ?, ?, ?, ?)`,
-      [id, updated_by, old_status, new_status, remarks || null],
+      [disasterId, updated_by, old_status, normalizedStatus, cleanedRemarks],
     );
 
     return res.status(200).json({
-      message: `Disaster status updated from ${old_status} to ${new_status}`,
+      message: `Disaster status updated from ${old_status} to ${normalizedStatus}`,
       old_status,
-      new_status,
+      new_status: normalizedStatus,
     });
   } catch (error) {
     console.error("Update Status Error:", error);
@@ -347,8 +385,9 @@ const updateDisasterStatus = async (req, res) => {
 const assignOfficer = async (req, res) => {
   try {
     const disasterId = Number(req.params.id);
-    const officerId = Number(req.body.officer_id);
-    const remarks = String(req.body.remarks || "").trim();
+    const { officer_id, remarks: rawRemarks } = req.body || {};
+    const officerId = Number(officer_id);
+    const remarks = String(rawRemarks || "").trim();
 
     if (!Number.isInteger(disasterId) || disasterId <= 0) {
       return res.status(400).json({ message: "Invalid disaster ID" });
@@ -384,7 +423,7 @@ const assignOfficer = async (req, res) => {
       [officerId, disasterId],
     );
 
-    const logNote = `Assigned to ${officer.full_name}${officer.agency_name ? ` (${officer.agency_name})` : ""}${remarks ? ` — ${remarks}` : ""}`;
+    const logNote = `Assigned to ${officer.full_name}${officer.agency_name ? ` (${officer.agency_name})` : ""}${remarks ? ` - ${remarks}` : ""}`;
 
     await pool.query(
       `INSERT INTO status_logs (disaster_id, updated_by, old_status, new_status, remarks)

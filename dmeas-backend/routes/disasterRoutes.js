@@ -44,30 +44,43 @@ router.delete(
   verifyToken,
   authorizeRoles("ADMIN"),
   async (req, res) => {
-    try {
-      const id = Number(req.params.id);
-      if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({ error: "Invalid disaster ID." });
-      }
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Invalid disaster ID." });
+    }
 
-      await db.query("DELETE FROM alerts WHERE disaster_id = ?", [id]);
-      const [result] = await db.query(
+    let conn;
+    try {
+      conn = await db.getConnection();
+      await conn.beginTransaction();
+
+      await conn.query("DELETE FROM alerts WHERE disaster_id = ?", [id]);
+      await conn.query("DELETE FROM status_logs WHERE disaster_id = ?", [id]);
+      await conn.query("DELETE FROM dispatches WHERE disaster_id = ?", [id]);
+      const [result] = await conn.query(
         "DELETE FROM disasters WHERE disaster_id = ?",
         [id],
       );
 
       if (!result.affectedRows) {
+        await conn.rollback();
         return res.status(404).json({ error: `Incident #${id} not found.` });
       }
 
+      await conn.commit();
       return res.json({
         deleted: true,
         id,
         message: `Warning #${id} deleted.`,
       });
     } catch (err) {
+      if (conn) {
+        await conn.rollback().catch(() => {});
+      }
       console.error("[Delete Disaster Error]", err);
       return res.status(500).json({ error: err.message });
+    } finally {
+      if (conn) conn.release();
     }
   },
 );

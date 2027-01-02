@@ -3,6 +3,9 @@ const jwt = require("jsonwebtoken");
 const pool = require("../config/db");
 require("dotenv").config();
 
+const hasCoord = (value) =>
+  value !== undefined && value !== null && value !== "";
+
 // -------------------------------------------------------------------------- 1. Register a New User --------------------------------------------------------------------------
 const register = async (req, res) => {
   try {
@@ -14,10 +17,25 @@ const register = async (req, res) => {
       district,
       latitude,
       longitude,
-    } = req.body;
+    } = req.body || {};
+
+    const normalizedName = String(full_name || "").trim();
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+    const normalizedPhone = String(phone_number || "").trim();
+    const normalizedDistrict = district
+      ? String(district).trim() || null
+      : null;
 
     // ------ Basic validation ------
-    if (!full_name || !email || !password || !phone_number) {
+    if (
+      !normalizedName ||
+      !normalizedEmail ||
+      typeof password !== "string" ||
+      !password ||
+      !normalizedPhone
+    ) {
       return res
         .status(400)
         .json({ message: "Please provide all required fields" });
@@ -26,7 +44,7 @@ const register = async (req, res) => {
     // ------ Check if email already exists in database ------
     const [existingUsers] = await pool.query(
       "SELECT user_id FROM users WHERE email = ?",
-      [email],
+      [normalizedEmail],
     );
     if (existingUsers.length > 0) {
       return res.status(409).json({ message: "Email is already registered" });
@@ -39,39 +57,54 @@ const register = async (req, res) => {
     // ------ Always assign CIVILIAN role on public registration ------
     const userRole = "CIVILIAN";
     const [result] = await pool.query(
-      `INSERT INTO users (full_name, email, password_hash, phone_number, role, district, latitude, longitude) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (full_name, email, password_hash, phone_number, role, district, latitude, longitude)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        full_name,
-        email,
+        normalizedName,
+        normalizedEmail,
         password_hash,
-        phone_number,
+        normalizedPhone,
         userRole,
-        district || null,
-        latitude || null,
-        longitude || null,
+        normalizedDistrict,
+        hasCoord(latitude) ? latitude : null,
+        hasCoord(longitude) ? longitude : null,
       ],
     );
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "User registered successfully",
       user_id: result.insertId,
     });
   } catch (error) {
+    if (error && error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ message: "Email is already registered" });
+    }
     console.error("Register Error:", error);
-    res.status(500).json({ message: "Server error during registration" });
+    return res
+      .status(500)
+      .json({ message: "Server error during registration" });
   }
 };
 
 // -------------------------------------------------------------------------- 2. Login Existing User --------------------------------------------------------------------------
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
 
-    if (!email || !password) {
+    if (!normalizedEmail || typeof password !== "string" || !password) {
       return res
         .status(400)
         .json({ message: "Please provide email and password" });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is not configured");
+      return res
+        .status(500)
+        .json({ message: "Server authentication misconfigured" });
     }
 
     // ------ Find user by email (include department details if linked) ------
@@ -80,7 +113,7 @@ const login = async (req, res) => {
        FROM users u
        LEFT JOIN agencies a ON u.agency_id = a.agency_id
        WHERE u.email = ?`,
-      [email],
+      [normalizedEmail],
     );
     if (users.length === 0) {
       return res.status(401).json({ message: "Invalid email or password" });
@@ -107,7 +140,7 @@ const login = async (req, res) => {
       { expiresIn: "1d" },
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Login successful",
       token,
       user: {
@@ -123,7 +156,7 @@ const login = async (req, res) => {
     });
   } catch (error) {
     console.error("Login Error:", error);
-    res.status(500).json({ message: "Server error during login" });
+    return res.status(500).json({ message: "Server error during login" });
   }
 };
 
@@ -144,10 +177,10 @@ const getProfile = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    res.status(200).json(users[0]);
+    return res.status(200).json(users[0]);
   } catch (error) {
     console.error("Profile Error:", error);
-    res.status(500).json({ message: "Server error fetching profile" });
+    return res.status(500).json({ message: "Server error fetching profile" });
   }
 };
 
