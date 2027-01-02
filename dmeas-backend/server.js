@@ -22,8 +22,45 @@ const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
+// CORS allowlist
+const defaultAllowedOrigins = [
+  "https://dmeas-frontend.onrender.com",
+  "http://localhost:5500",
+  "http://127.0.0.1:5500",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+];
+
+const envAllowedOrigins = String(process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const allowedOrigins = new Set([
+  ...defaultAllowedOrigins,
+  ...envAllowedOrigins,
+]);
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow non-browser requests (curl, Render health checks, server-to-server)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.has(origin)) return callback(null, true);
+
+    const err = new Error(`CORS blocked for origin: ${origin}`);
+    err.status = 403;
+    err.code = "CORS_NOT_ALLOWED";
+    return callback(err);
+  },
+  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: false,
+  optionsSuccessStatus: 204,
+  maxAge: 86400,
+};
+
 // Middleware
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
@@ -49,10 +86,37 @@ app.use("/api", (req, res) => {
     .json({ error: `Endpoint not found: ${req.method} ${req.originalUrl}` });
 });
 
-// Global error handler
-app.use((err, _req, res, _next) => {
+// Global error handler (returns 403 for blocked CORS origins)
+app.use((err, _req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const isCorsForbidden =
+    err &&
+    (err.code === "CORS_NOT_ALLOWED" ||
+      err.status === 403 ||
+      /^CORS blocked for origin:/i.test(err.message || ""));
+
+  if (isCorsForbidden) {
+    return res.status(403).json({
+      error: "Origin not allowed by CORS",
+      message: err.message || "Cross-origin request blocked.",
+    });
+  }
+
+  const status = Number(err && err.status) || 500;
   console.error("[DMEAS Server Error]", err);
-  res.status(500).json({ error: "Internal server error" });
+  return res.status(status).json({
+    error:
+      status === 401
+        ? "Unauthorized"
+        : status === 403
+          ? "Forbidden"
+          : "Internal server error",
+    message:
+      status >= 500 ? "Internal server error" : err.message || "Request failed",
+  });
 });
 
 const PORT = process.env.PORT || 5000;
