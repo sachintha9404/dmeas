@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
 const pool = require("../config/db");
 
-// ------ GET /api/admin/agencies — list all departments + officer counts ------
+// ------ GET /api/admin/agencies - list all departments + officer counts ------
 const getAgencies = async (_req, res) => {
   try {
     const [agencies] = await pool.query(
@@ -21,7 +21,7 @@ const getAgencies = async (_req, res) => {
   }
 };
 
-// ------ GET /api/admin/officers — list all officers with department and active workload ------
+// ------ GET /api/admin/officers - list all officers with department and active workload ------
 const getOfficers = async (_req, res) => {
   try {
     const [officers] = await pool.query(
@@ -45,13 +45,31 @@ const getOfficers = async (_req, res) => {
   }
 };
 
-// ------ POST /api/admin/officers — ADMIN-only officer registration linked to a department ------
+// ------ POST /api/admin/officers - ADMIN-only officer registration linked to a department ------
 const createOfficer = async (req, res) => {
   try {
     const { full_name, email, password, phone_number, district, agency_id } =
-      req.body;
+      req.body || {};
 
-    if (!full_name || !email || !password || !phone_number || !agency_id) {
+    const normalizedName = String(full_name || "").trim();
+    const normalizedEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+    const normalizedPhone = String(phone_number || "").trim();
+    const normalizedDistrict = district
+      ? String(district).trim() || null
+      : null;
+
+    if (
+      !normalizedName ||
+      !normalizedEmail ||
+      typeof password !== "string" ||
+      !password ||
+      !normalizedPhone ||
+      agency_id === undefined ||
+      agency_id === null ||
+      agency_id === ""
+    ) {
       return res.status(400).json({
         message:
           "full_name, email, password, phone_number, and agency_id are required",
@@ -73,7 +91,7 @@ const createOfficer = async (req, res) => {
 
     const [existingUsers] = await pool.query(
       "SELECT user_id FROM users WHERE email = ?",
-      [email],
+      [normalizedEmail],
     );
     if (existingUsers.length > 0) {
       return res.status(409).json({ message: "Email is already registered" });
@@ -81,16 +99,18 @@ const createOfficer = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
+    const effectiveDistrict =
+      normalizedDistrict || agencyRows[0].district || null;
 
     const [result] = await pool.query(
       `INSERT INTO users (full_name, email, password_hash, phone_number, role, district, agency_id)
        VALUES (?, ?, ?, ?, 'OFFICER', ?, ?)`,
       [
-        full_name.trim(),
-        email.trim(),
+        normalizedName,
+        normalizedEmail,
         password_hash,
-        phone_number.trim(),
-        district || agencyRows[0].district || null,
+        normalizedPhone,
+        effectiveDistrict,
         agencyId,
       ],
     );
@@ -99,16 +119,19 @@ const createOfficer = async (req, res) => {
       message: "Department officer registered successfully",
       officer: {
         user_id: result.insertId,
-        full_name: full_name.trim(),
-        email: email.trim(),
+        full_name: normalizedName,
+        email: normalizedEmail,
         role: "OFFICER",
-        district: district || agencyRows[0].district || null,
+        district: effectiveDistrict,
         agency_id: agencyId,
         agency_name: agencyRows[0].agency_name,
         agency_type: agencyRows[0].agency_type,
       },
     });
   } catch (error) {
+    if (error && error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ message: "Email is already registered" });
+    }
     console.error("Create Officer Error:", error);
     return res
       .status(500)

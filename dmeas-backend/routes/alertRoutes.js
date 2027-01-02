@@ -12,7 +12,7 @@ router.post("/", verifyToken, authorizeRoles("OFFICER", "ADMIN"), createAlert);
 router.post(
   "/test-notification",
   verifyToken,
-  authorizeRoles("OFFICER", "ADMIN"),
+  authorizeRoles("ADMIN"),
   sendTestNotification,
 );
 

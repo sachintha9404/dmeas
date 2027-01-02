@@ -6,6 +6,7 @@ const {
 } = require("../services/notificationService");
 
 const ALLOWED_CHANNELS = new Set(["IN_APP", "SMS", "EMAIL", "ALL"]);
+const MAX_RADIUS_KM = 500;
 
 function escapeHtml(str) {
   return String(str || "")
@@ -15,10 +16,10 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function toValidCoord(value) {
+function toValidCoord(value, min = -Infinity, max = Infinity) {
   if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
-  return Number.isFinite(num) ? num : null;
+  return Number.isFinite(num) && num >= min && num <= max ? num : null;
 }
 
 // -------------------------------------------------------------------------- 1. Broadcast a New Emergency Alert (Officers/Admins Only, Geofenced) --------------------------------------------------------------------------
@@ -30,25 +31,41 @@ const createAlert = async (req, res) => {
       safety_instructions,
       channel,
       radius_km,
-    } = req.body;
+    } = req.body || {};
 
-    if (!disaster_id || !alert_message) {
-      return res
-        .status(400)
-        .json({ message: "Please provide disaster_id and alert_message" });
+    const disasterId = Number(disaster_id);
+    const messageText = String(alert_message || "").trim();
+    const safetyText = String(safety_instructions || "").trim() || null;
+
+    if (!Number.isInteger(disasterId) || disasterId <= 0 || !messageText) {
+      return res.status(400).json({
+        message: "Please provide a valid disaster_id and alert_message",
+      });
     }
 
-    const selectedChannel = String(channel || "IN_APP").toUpperCase();
+    const selectedChannel = String(channel || "IN_APP")
+      .trim()
+      .toUpperCase();
     if (!ALLOWED_CHANNELS.has(selectedChannel)) {
       return res.status(400).json({
         message: "Invalid channel. Use IN_APP, SMS, EMAIL, or ALL.",
       });
     }
 
-    const parsedRadius =
-      radius_km !== undefined && radius_km !== "" ? Number(radius_km) : 5.0;
-    const effectiveRadius =
-      Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : 5.0;
+    let effectiveRadius = 5.0;
+    if (radius_km !== undefined && radius_km !== null && radius_km !== "") {
+      const parsedRadius = Number(radius_km);
+      if (
+        !Number.isFinite(parsedRadius) ||
+        parsedRadius <= 0 ||
+        parsedRadius > MAX_RADIUS_KM
+      ) {
+        return res.status(400).json({
+          message: `radius_km must be a number between 0 and ${MAX_RADIUS_KM}`,
+        });
+      }
+      effectiveRadius = parsedRadius;
+    }
 
     // ------ Fetch disaster details and coordinates before inserting the alert ------
     const [disasters] = await pool.query(
@@ -56,7 +73,7 @@ const createAlert = async (req, res) => {
        FROM disasters
        WHERE disaster_id = ?
        LIMIT 1`,
-      [disaster_id],
+      [disasterId],
     );
 
     if (disasters.length === 0) {
@@ -64,30 +81,25 @@ const createAlert = async (req, res) => {
     }
 
     const d = disasters[0];
+    const isAssignedOfficer =
+      d.assigned_officer_id !== null &&
+      d.assigned_officer_id !== undefined &&
+      Number(d.assigned_officer_id) === Number(req.user.user_id);
 
-    if (
-      req.user.role !== "ADMIN" &&
-      Number(d.assigned_officer_id) !== Number(req.user.user_id)
-    ) {
+    if (req.user.role !== "ADMIN" && !isAssignedOfficer) {
       return res.status(403).json({
         message:
           "Only the assigned officer or an admin can broadcast alerts for this incident",
       });
     }
 
-    const disasterLat = toValidCoord(d.latitude);
-    const disasterLon = toValidCoord(d.longitude);
+    const disasterLat = toValidCoord(d.latitude, -90, 90);
+    const disasterLon = toValidCoord(d.longitude, -180, 180);
 
     const [result] = await pool.query(
       `INSERT INTO alerts (disaster_id, alert_message, safety_instructions, channel, radius_km)
        VALUES (?, ?, ?, ?, ?)`,
-      [
-        disaster_id,
-        alert_message,
-        safety_instructions || null,
-        selectedChannel,
-        effectiveRadius,
-      ],
+      [disasterId, messageText, safetyText, selectedChannel, effectiveRadius],
     );
 
     const alertId = result.insertId;
@@ -98,7 +110,7 @@ const createAlert = async (req, res) => {
     if (selectedChannel !== "IN_APP") {
       if (disasterLat === null || disasterLon === null) {
         geofenceNote =
-          "Disaster has no saved latitude/longitude; SMS and email were skipped.";
+          "Disaster has no valid saved latitude/longitude; SMS and email were skipped.";
       } else {
         // ------ Select only users within effectiveRadius (km) using Haversine formula ------
         const [recipients] = await pool.query(
@@ -135,8 +147,8 @@ const createAlert = async (req, res) => {
             disasterTitle: d.title || "Emergency Alert",
             severity: d.severity || "HIGH",
             locationName: d.location_name || "Affected Area",
-            alertMessage: alert_message,
-            safetyInstructions: safety_instructions || "",
+            alertMessage: messageText,
+            safetyInstructions: safetyText || "",
             radiusKm: effectiveRadius,
             channels: [selectedChannel],
             recipients,
@@ -167,8 +179,8 @@ const createAlert = async (req, res) => {
 // -------------------------------------------------------------------------- 2. Get Active Alerts (Optionally filtered by user GPS proximity using Haversine formula) --------------------------------------------------------------------------
 const getActiveAlerts = async (req, res) => {
   try {
-    const userLat = toValidCoord(req.query.lat);
-    const userLon = toValidCoord(req.query.lon);
+    const userLat = toValidCoord(req.query.lat, -90, 90);
+    const userLon = toValidCoord(req.query.lon, -180, 180);
 
     // ------ If civilian provides GPS coordinates, calculate distance in km using Haversine formula ------
     if (userLat !== null && userLon !== null) {
@@ -209,11 +221,13 @@ const getActiveAlerts = async (req, res) => {
   }
 };
 
-// -------------------------------------------------------------------------- 3. Send a Single Test SMS / Email Notification (Officers/Admins Only) --------------------------------------------------------------------------
+// -------------------------------------------------------------------------- 3. Send a Single Test SMS / Email Notification (ADMIN Only) --------------------------------------------------------------------------
 const sendTestNotification = async (req, res) => {
   try {
-    const { channel = "ALL", phone, email, message } = req.body;
-    const selectedChannel = String(channel).toUpperCase();
+    const { channel = "ALL", phone, email, message } = req.body || {};
+    const selectedChannel = String(channel).trim().toUpperCase();
+    const cleanPhone = String(phone || "").trim();
+    const cleanEmail = String(email || "").trim();
 
     if (!["SMS", "EMAIL", "ALL"].includes(selectedChannel)) {
       return res.status(400).json({
@@ -222,16 +236,22 @@ const sendTestNotification = async (req, res) => {
     }
 
     const text =
-      message ||
+      String(message || "").trim() ||
       "[DMEAS TEST] Early warning notification service is operational.";
     const result = {};
 
-    if ((selectedChannel === "SMS" || selectedChannel === "ALL") && phone) {
-      result.sms = await sendSms({ to: phone, message: text });
+    if (
+      (selectedChannel === "SMS" || selectedChannel === "ALL") &&
+      cleanPhone
+    ) {
+      result.sms = await sendSms({ to: cleanPhone, message: text });
     }
-    if ((selectedChannel === "EMAIL" || selectedChannel === "ALL") && email) {
+    if (
+      (selectedChannel === "EMAIL" || selectedChannel === "ALL") &&
+      cleanEmail
+    ) {
       result.email = await sendEmail({
-        to: email,
+        to: cleanEmail,
         subject: "[DMEAS TEST] Notification Check",
         text,
         html: `<p><strong>DMEAS Notification Test</strong></p><p>${escapeHtml(text)}</p>`,
@@ -247,7 +267,9 @@ const sendTestNotification = async (req, res) => {
     return res.status(200).json({ status: "ok", result });
   } catch (error) {
     console.error("Test Notification Error:", error);
-    return res.status(500).json({ message: error.message });
+    return res
+      .status(500)
+      .json({ message: "Server error sending test notification" });
   }
 };
 
